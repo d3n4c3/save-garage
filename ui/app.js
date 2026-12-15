@@ -12587,7 +12587,7 @@
       ? pp3Waiting(esc(`${staged.length} wheel slot(s) will be written for ${whoName(who)}.`), 'data-act="wp-none"')
       : '';
     return `<div class="section-head of-head"><h3>Equipment wheel props</h3>${riskTag('experimental')}
-        <p>Hats, glasses and masks on the weapon / equipment wheel for ${whoName(who)}. Only ScriptOutfits wheel rows are written — look kits and the character render cache stay as they are (character swaps keep their looks).</p>
+        <p>Hats, glasses and masks on the weapon / equipment wheel for ${whoName(who)}. Only ScriptOutfits wheel rows are written; look kits and the character render cache stay as they are (character swaps keep their looks).</p>
         <p class="note">${esc(W.note || '')}</p>
         ${on ? '' : `<p class="note warn">${esc(WD_EXP_GO)}</p>`}</div>
       <div class="wp-slots ${on ? '' : 'is-off'}">${cats}</div>
@@ -27008,7 +27008,7 @@
       ? `<option value="">${esc('Keep season')}</option>` + (W.seasons || []).map(x =>
           `<option value="${esc(x.id)}" ${pick.season === x.id ? 'selected' : ''}>${esc(x.id.charAt(0).toUpperCase() + x.id.slice(1))} (script)</option>`).join('')
       : '';
-    const now = `Now: ${W.prev?.name || W.prev?.id || '?'} → ${W.next?.name || W.next?.id || '?'} (interp ${String(W.interp ?? 0)})`
+    const now = `Now: ${W.prev?.name || W.prev?.id || '?'} to ${W.next?.name || W.next?.id || '?'} (interp ${String(W.interp ?? 0)})`
       + (W.season ? `. Season: ${W.season.id || W.season.hash}.` : W.hasSeason ? '.' : ' No WeatherTypeSeason field in this save.')
       + (W.hasCycle ? ' WeatherTypeCycle is present but not editable.' : '');
     const ctl = pick.type != null || pick.season
