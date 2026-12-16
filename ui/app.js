@@ -26946,9 +26946,22 @@
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
     const t = d.time || {hour: c.hour, minute: c.minute};
     const hp = d.health ?? w.health;
-    const time = worldField('Time of day', 'tested', `Now ${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year} in the game. The date stays the same.`,
-      `<div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
-        <div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>`);
+    // GitHub #522: show Day N from LastTimeOfDay; advance rolls into the next day(s); warn before going backwards
+    const dayN = c.dayIndex != null ? c.dayIndex : null;
+    const nowLabel = dayN != null ? `Day ${nf.format(dayN)}, ${two(c.hour)}:${two(c.minute)}`
+      : `${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year}`;
+    const back = d.time && ((d.time.hour < c.hour) || (d.time.hour === c.hour && d.time.minute < c.minute))
+      && !(d.advanceHours > 0 || d.advanceDays > 0);
+    const adv = d.advanceHours || d.advanceDays
+      ? `<span class="note">Will advance by ${d.advanceDays ? `${nf.format(d.advanceDays)} day${d.advanceDays === 1 ? '' : 's'}` : ''}${d.advanceDays && d.advanceHours ? ' and ' : ''}${d.advanceHours ? `${nf.format(d.advanceHours)} hour${d.advanceHours === 1 ? '' : 's'}` : ''}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="time">Undo</button>`
+      : '';
+    const time = worldField('In-game clock', 'tested', `Now ${nowLabel} on the game’s clock (LastTimeOfDay). Advancing rolls into the next day or days. Setting an earlier time of day moves the clock backwards and can leave cooldowns stuck ahead of you.`,
+      `<div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
+        <div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>
+        ${back ? `<p class="note warn" id="w-time-back">This time is earlier than now. Moving the clock backwards can leave cooldowns and restocks stuck in the future. Prefer Advance below when you only want time to pass.</p>` : ''}
+        <div class="world-acts">${adv || ''}<button class="btn small" data-act="world-fill" data-what="advance" data-hours="1">+1 hour</button>
+          <button class="btn small" data-act="world-fill" data-what="advance" data-hours="6">+6 hours</button>
+          <button class="btn small" data-act="world-fill" data-what="advance" data-days="1">+1 day</button></div>`);
     const health = worldField('Health', 'tested', `Now ${nf2.format(w.health)}. Up to ${nf.format(w.healthMax)}; above 100 is overpowered health.`,
       `<div class="cell pp3-slide ${d.health != null ? 'changed' : ''}"><label for="w-hp">Health</label><span class="with-unit"><input id="w-hp" type="number" min="1" max="${w.healthMax}" step="any" value="${hp}" data-world="health" data-was="${esc(nf2.format(w.health))}">
           <button class="btn small" data-act="world-fill" data-what="health">Max</button></span>
@@ -27818,10 +27831,12 @@
       t[what] = v;
       const ok = el.value !== '' && Number.isInteger(v) && v >= 0 && v <= (what === 'hour' ? 23 : 59);
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
+      delete d.advanceHours; delete d.advanceDays;   // a hand-set time replaces an advance (#522)
       if (!ok) { delete d.time; }
       else if (t.hour === c.hour && t.minute === c.minute) delete d.time;
       else d.time = t;
       for (const x of $$('#w-hour, #w-min')) x.closest('.cell')?.classList.toggle('changed', !!d.time);   // the time picked shows as a change
+      S.mainKey = ''; renderMain(); renderPending(); renderCounts(); return;
     } else if (what === 'health') {
       const ok = el.value !== '' && v >= 1 && v <= w.healthMax;
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
@@ -30967,7 +30982,9 @@
     if (!n && !s.modified) { hideBar(true); return; }
     const w = d.world || {}, now = S.world[s.file], P = now?.player, F = now?.fog;
     const who = k => P?.characters?.find(x => x.key === k);
-    const worldList = [w.time && {label: 'Time of day', value: now?.clock ? `${two(now.clock.hour)}:${two(now.clock.minute)}` : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
+    const worldList = [(w.advanceHours || w.advanceDays) && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '',
+        newValue: `+${[w.advanceDays ? `${w.advanceDays}d` : '', w.advanceHours ? `${w.advanceHours}h` : ''].filter(Boolean).join(' ')}`},
+      w.time && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
       w.health != null && {label: 'Health', value: now ? now.health : '', newValue: w.health},
       w.armour && {label: 'Armour', value: now ? now.armour : '', newValue: 'full'},
       w.radio?.vault && {label: 'Radio station: The Vault Radio', value: 'locked', newValue: 'unlocked'},
@@ -32508,6 +32525,18 @@
       else if (what === 'fogLeave') { const r = $('#w-fog-leave')?.value; if (r) d.fog = {leave: r}; }   // fog.py's leave-one choice
       else if (what === 'teleport') { delete d.teleport; const st = tpx(s.file); st.m = st.res = st.problem = st.mode = st.raw = null; }
       else if (what === 'relationshipForce') { if (a === 'world-fill') d.relationshipForce = true; else delete d.relationshipForce; }
+      else if (what === 'time') {   // GitHub #522: undo an advance or a hand-set time
+        delete d.time; delete d.advanceHours; delete d.advanceDays;
+      } else if (what === 'advance') {   // forward-only clock move that rolls the date
+        delete d.time;
+        const hours = parseInt(b.dataset.hours || '0', 10) || 0, days = parseInt(b.dataset.days || '0', 10) || 0;
+        if (a === 'world-fill' && (hours > 0 || days > 0)) {
+          d.advanceHours = (d.advanceHours || 0) + hours;
+          d.advanceDays = (d.advanceDays || 0) + days;
+          if (!d.advanceHours) delete d.advanceHours;
+          if (!d.advanceDays) delete d.advanceDays;
+        } else { delete d.advanceHours; delete d.advanceDays; }
+      }
       else if (what === 'health') d.health = w.healthMax;
       else if (a === 'world-fill') d.armour = 'full';
       else delete d.armour;

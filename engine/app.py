@@ -137,8 +137,9 @@ GTA_TITLES = list(gtatitles.KNOWN)      # GTA VI title IDs (regions); PPSA29660:
 # loads in, the Teleport tab) while savedit.TELEPORT is on (held back from 1.49.0, on in 1.50.0); 1.55.0: radio.py (story-gated
 # radio tracks turned on) and phonecontacts.py (phone contacts put back or added), both experimental; 1.57.0: newsapp.py
 # (news articles marked read), experimental
-WORLD_KEYS = ('time', 'health', 'armour', 'lucia', 'jason', 'relationship', 'relationshipForce', 'levels', 'growth',
-              'fog', 'radio', 'contacts', 'news') + (('teleport',) if savedit.TELEPORT else ())
+WORLD_KEYS = ('time', 'health', 'armour', 'advanceHours', 'advanceDays', 'lucia', 'jason', 'relationship',
+              'relationshipForce', 'levels', 'growth', 'fog', 'radio', 'contacts', 'news', 'weather') + (
+                  ('teleport',) if savedit.TELEPORT else ())
 NOWIN = 0x08000000 if os.name == 'nt' else 0
 PY = sys.executable
 # Process-free mode (SAVEGARAGE_INPROC=1): the PS5 tools run as threads in this process (engine/inproc.py), for a host
