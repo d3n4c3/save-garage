@@ -17878,6 +17878,29 @@
   // their own — never in the normal car list — and added like any other car, with the donor record that lets the game
   // deliver one, as it delivered the Rhino Tank (issue #45). Collapsed by default, so it stays opt-in. Each card says
   // whether a PS5 has shown it (1.48.0), so the heading carries no tag of its own.
+  // GitHub #325: one-click '92 Patriot called with ScooterBrothers and the game's armed roof-turret build
+  // (garagearmed.py patriot3). A PS5 player confirmed that adding a plain Patriot then fitting the roof turret in
+  // Car Editor Studio makes a call that works in the world; this preset writes that same game configuration up front.
+  // Experimental: the packaged armed call itself is not separately console-tested as a one-click.
+  const GA_ARMED_PATRIOT = 'd80f4a44';
+  const GA_ARMED_PATRIOT_NOTE = 'Adds a ’92 Patriot called with ScooterBrothers, with the game’s roof-turret armed build fitted (the same parts a player fitted in Car Editor Studio on a PS5). Experimental: keep a backup.';
+  function gaAddArmedPatriot(file) {
+    if (!gaExpOn(file)) return 'exp';
+    const G = S.garage[file], m = gaIndex(G).byId.get(GA_ARMED_PATRIOT);
+    if (!m?.armed || !m.callable) return 'no_armed_build';
+    if (!gaAdd(file, GA_ARMED_PATRIOT)) return false;
+    const g = gaDraft(file);
+    const a = Object.values(g.add).filter(x => x.model === GA_ARMED_PATRIOT).sort((p, q) => q.uid - p.uid)[0];
+    if (!a) return false;
+    const slot = gaSlotFor(file, a);
+    if (!slot) return false;
+    a.slotModel = slot;
+    a.record = 'donor';
+    a.armed = true;
+    delete a.noCall;
+    gaTidy(file);
+    return true;
+  }
   function gaSpecials(s, plan, openByDefault = false) {
     const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file);
     const list = (G.special || []).map(x => ({tested: x.tested, m: X.byId.get(x.model)})).filter(x => x.m);
@@ -17896,7 +17919,17 @@
         <div class="ga-ed-act">${state}</div></li>`;
     }).join('');
     const intro = `<p>Military, emergency and service vehicles the game gives no way to own in the story. Each is added like any car, with a record so the game can deliver it. The Rhino Tank, Brigade, ’20 Marshall and ’92 Patriot have been confirmed on a PS5: they show in your phone’s vehicle app (ScooterBrothers) and you call them from there. The first three are too big to drive out of a garage, so always summon them with the app rather than fetching them from the garage. The rest take the same route but no PS5 has shown them yet.</p><p class="note ga-special-call">${esc(T(GA_SPECIAL_CALL))}</p>`;
-    const rest = `${gaRepMode(s.file) ? '' : gaBlockNote(s.file, plan, why)}
+    // #325 one-click: only with Experimental on, and only when the catalogue has the armed build
+    const patriot = X.byId.get(GA_ARMED_PATRIOT);
+    const armedPicked = Object.values(g.add).some(a => a.model === GA_ARMED_PATRIOT && a.armed && a.slotModel);
+    const expOn = gaExpOn(s.file);
+    const armedBtn = !patriot?.armed ? ''
+      : `<div class="field ga-armed-patriot"><div class="name">Armed ’92 Patriot (call) ${riskTag('experimental')}
+        <span class="help">${esc(GA_ARMED_PATRIOT_NOTE)}</span></div>
+        <div class="inputs">${!expOn ? `<span class="note">Turn on Experimental at the top of this tab.</span>`
+          : armedPicked ? '<span class="note">Will be added armed. Save edits to apply it.</span>'
+          : `<button class="btn small" data-act="ga-add-armed-patriot" ${can ? '' : 'disabled'}>${ic('plus')}Add armed Patriot</button>`}</div></div>`;
+    const rest = `${gaRepMode(s.file) ? '' : gaBlockNote(s.file, plan, why)}${armedBtn}
         <ul class="ga-ed-list">${cards}</ul>`;
     if (openByDefault) {
       return `<div class="group ga-specials"><div class="section-head"><h3>Special vehicles</h3>${intro}</div>${rest}</div>`;
@@ -29343,6 +29376,7 @@
     ['Aircraft standouts', [W_EDIT, W_GA, 'Edition & Special'], 'standout aircraft plane helicopter shamal maverick mallard scooterbrothers', {tab: 'garage', ga: 'special', find: 'Aircraft standouts'}],
     ['Mission versions', [W_EDIT, W_GA, 'Edition & Special'], 'mission version rally sugoi bison reclaimer tow boomazoom', {tab: 'garage', ga: 'special', find: 'Mission versions'}],
     ['Special vehicles', [W_EDIT, W_GA, 'Edition & Special'], 'planes helicopters tank aircraft pulsebike rocket bike', {tab: 'garage', ga: 'special', find: 'Special vehicles'}],
+    ['Armed ’92 Patriot', [W_EDIT, W_GA, 'Edition & Special'], 'armed patriot mammoth turret roof gun call scooterbrothers experimental', {tab: 'garage', ga: 'special', find: 'Armed ’92 Patriot (call)'}],
     ['Garages and properties', [W_EDIT, W_GA], 'property safehouse garage own buy', {tab: 'garage', ga: 'props'}],
     ['Experimental', [W_EDIT, W_GA], 'experimental switch untested story safehouses impound lots garages never on sale cars without a record mods liveries', {tab: 'garage', find: 'Experimental'}],
     ['Stats', [W_EDIT], 'statistics progress records', {tab: 'stats'}],
@@ -32191,6 +32225,13 @@
           return;
         }
         if (!gaAdd(s.file, b.dataset.id, b.dataset.police === '1', b.dataset.variant || '', b.dataset.pspec === '1')) toast('No free spot. Give a garage under Garages and properties first.'); gaRender(); return;
+      }
+      if (a === 'ga-add-armed-patriot') {   // GitHub #325: one-click armed '92 Patriot call (experimental)
+        const r = gaAddArmedPatriot(s.file);
+        if (r === 'exp') toast('Turn on Experimental at the top of the Garage tab first.');
+        else if (r === false) toast('No free spot. Give a garage under Garages and properties first.');
+        else if (r !== true) toast('This save can’t take that armed Patriot.');
+        gaRender(); return;
       }
       if (a === 'ga-lmore') {                   // VEHICLE STATS and CONDITION of a car not in a garage: open or close
         const rid = b.dataset.rid, ok = `${s.file}:${rid}`;
