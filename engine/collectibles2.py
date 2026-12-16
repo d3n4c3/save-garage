@@ -159,6 +159,14 @@ CARD SETS (1.55.0, experimental 'cardsets'; choice['cards'] = 'sets_but_one', ne
   per key not known). The partners are not swapped: SARC0001 (game-written) picked up n1nmeghanbronze and got the
   Meghan - Bronze item, in pickup order. The keys, items and item labels are unchanged.
 
+CARDS SOLD (community wishlist #532, experimental 'cardssold'; choice['repair'] 'cards_sold' with card_character)
+  Cards pawned or sold to a shop are stateFlags 7 with foundCounts 1 and turnedInCounts 1, and no pocket item
+  (CARDS BACK evidence). A sold card picked up again in play is (7, 2, 1) with its item. This repair raises foundCounts
+  to at least 2 on every sold card and puts the card item in the chosen pocket, matching that reclaim shape so the
+  physical card can show in the safehouse collection again. lifetimemoneyearned.soldsportscards is left as it is: no
+  money is invented. Experimental: not tested on a PS5. Applying it again on a save that already holds the items
+  changes nothing.
+
 CARDS BACK (1.56.0, GitHub #121, experimental 'cardsback'; choice['repair'] 'cards_back' with choice['card_sets'])
   Players whose cards an older bulk edit marked all found can't earn Don't Touch My Deck: every pickup "completes" a
   set that is complete already, and the trophy stays at 0 of 3 (#121, BrokenGPU and sauronshotdogs on a PS5, also after
@@ -1163,7 +1171,10 @@ def read(b):
     }
     shells = other['wymanShells']['shells']
     other['wymanShells'].update(found=sum(1 for x in shells if x['found']), swept=sum(1 for x in shells if x['swept']))
-    repairs = {'cardItems': None if card_items is None else {'missing': card_items['missing'], 'held': card_items['held']},
+    repairs = {'cardItems': None if card_items is None else {'missing': card_items['missing'], 'held': card_items['held'],
+                                                             'sold': card_items['sold']},
+               # GitHub #532: sold/pawned cards (stateFlags 7) restored to the reclaim shape with their pocket item
+               'cardsSold': None if card_items is None else {'sold': card_items['sold'], 'experimental': True},
                'cardsBack': None if back_read is None else {'ready': back_read['ready'], 'experimental': True},
                'wymanShells': {'swept': [x['key'] for x in shells if x['swept']], 'experimental': True},
                # KENTON'S MISSIONS: the bulk-marked treasures and Ocio pickups, only while his missions wait
@@ -1321,10 +1332,10 @@ def _all_found(tabs, edits, name, keys):
 
 
 REPAIRS = ('card_items', 'wyman_shells', 'hideout_watches', 'cards_back', 'magazine_styles_unlock', 'magazine_styles_back',
-           'kenton_back')
+           'kenton_back', 'cards_sold')
 REPAIR_EXP = {'wyman_shells': 'wymanshells', 'hideout_watches': 'hideoutwatches',     # repairs only offered as experiments
               'cards_back': 'cardsback', 'magazine_styles_unlock': 'magstyleunlock', 'magazine_styles_back': 'magstylesback',
-              'kenton_back': 'kentonback'}
+              'kenton_back': 'kentonback', 'cards_sold': 'cardssold'}
 MAGSTYLE_BACK_DEFAULT = ['tattoo']                # the group whose store unlock only the game's own scan writes
 
 
@@ -1332,6 +1343,11 @@ def _reset(tabs, name, i, edits):
     """Queue entry i back to all zero (the sweep undo and the hideout watch repair)."""
     for col in COLS[name][1:]:
         edits.setdefault((name, col), {})[i] = b'0'
+
+
+def _sold_card_keys(tabs):
+    """Card keys at stateFlags 7 (sold/pawned), in CARDS order."""
+    return [k for k in CARDS if _entry(tabs, 'I', tabs['I']['pos'][k][0])[1] == RETURNED]
 
 
 def _give_cards(b, tabs, edits, who):
@@ -1352,17 +1368,33 @@ def _give_cards(b, tabs, edits, who):
                   'to': len(found), 'character': who, 'items': n, 'cards': [fl.hexid(k) for k in give]}]
 
 
+def _give_sold_cards(b, keys, who):
+    """Pocket items for sold cards being restored (CARDS SOLD). -> (new bytes, log). Already-held items are skipped."""
+    import items
+    held = items.held_items(b, CARD_ITEM.values())
+    give = [k for k in keys if CARD_ITEM[k] not in held]
+    if not give:
+        return b, []
+    out, n = items.add_pocket_rows(b, who, [CARD_ITEM[k] for k in give])
+    after = items.held_items(out, CARD_ITEM.values())
+    if n != len(give) or any(CARD_ITEM[k] not in after for k in give) or after - held != {CARD_ITEM[k] for k in give}:
+        raise fl.FeatureError('verify_failed')
+    return out, [{'what': 'cards_sold', 'label': 'Sold collectible cards restored (%s)' % who.capitalize(),
+                  'from': 0, 'to': len(give), 'character': who, 'items': n, 'cards': [fl.hexid(k) for k in give],
+                  'experimental': True}]
+
+
 def apply(b, choice=None):
     """choice: {'categories': 'all' | [category, ...],   'all' = magazines + cards + watches; 'styles' = watches +
                                                           magazinestyles; [] for the repairs alone
                'card_items': 'skip' | 'give',           required for cards: 'give' also puts the card items in a pocket
-               'card_character': 'lucia' | 'jason',     whose pocket ('give' and the card_items repair)
+               'card_character': 'lucia' | 'jason',     whose pocket ('give', card_items, and cards_sold)
                'cards': 'all' | [name | hex, ...] | 'sets_but_one'   the last: CARD SETS (experimental 'cardsets', 'give')
                'watch_items': 'skip',                   required for watches (no watch garments are added)
                'repair': ['card_items' | 'wyman_shells' | 'hideout_watches' | 'cards_back' | 'magazine_styles_unlock'
-                          | 'magazine_styles_back' | 'kenton_back', ...]   (all but card_items experimental:
+                          | 'magazine_styles_back' | 'kenton_back' | 'cards_sold', ...]   (all but card_items experimental:
                                                           'wymanshells', 'hideoutwatches', 'cardsback', 'magstyleunlock',
-                                                          'magstylesback', 'kentonback')
+                                                          'magstylesback', 'kentonback', 'cardssold')
                'card_sets': 'all' | [team, ...],        with 'cards_back': the sets whose player goes back (CARDS BACK)
                'magstyle_groups': 'all' | [group, ...], with 'magazine_styles_back' (MAGAZINE STYLES; default tattoo)
                'experimental': ['bookswaps', 'magazinestyles', 'flamingos', ...],   required for those
@@ -1393,8 +1425,9 @@ def apply(b, choice=None):
     if 'watches' in cats and choice.get('watch_items') != 'skip':
         raise fl.FeatureError('watch_items_unknown')
     give = ('cards' in cats and card_items == 'give') or 'card_items' in repairs
+    sold_restore = 'cards_sold' in repairs
     who = choice.get('card_character')
-    if give and who not in CARD_CHARACTERS:
+    if (give or sold_restore) and who not in CARD_CHARACTERS:
         raise fl.FeatureError('bad_request')
     sets_pick = 'cards' in cats and choice.get('cards') == 'sets_but_one'
     if sets_pick and ('cardsets' not in exp or card_items != 'give'):
@@ -1520,6 +1553,21 @@ def apply(b, choice=None):
                   'treasures': sum(1 for t, _ in reset if t == 'U'), 'ocioPickups': sum(1 for t, _ in reset if t == 'I'),
                   'reset': [fl.hexid(k) for _, k in reset], 'counter': [cur, new], 'waitingFor': k_gate['waitingFor']}
         log.append(k_back)
+    sold_keys = []                                # CARDS SOLD (#532): reclaim shape + pocket item
+    if sold_restore:
+        import items as _items_sold
+        held_sold = _items_sold.held_items(b, CARD_ITEM.values())
+        for k in _sold_card_keys(tabs):
+            i = tabs['I']['pos'][k][0]
+            e = _entry(tabs, 'I', i)
+            need_count, need_item = e[2] < 2, CARD_ITEM[k] not in held_sold
+            if not need_count and not need_item:
+                continue
+            sold_keys.append(k)
+            if need_count:
+                edits.setdefault(('I', K_COUNT), {})[i] = b'2'
+            edits.setdefault(('I', K_TIME), {})[i] = b'%d' % now
+
     back_log, back_items, back_cards = None, [], 0
     if back_sets is not None:                     # CARDS BACK: one player per set back to never found
         rows = _back_rows(b)
@@ -1673,4 +1721,12 @@ def apply(b, choice=None):
     if give:                                     # CARD ITEMS: last, on the save as written above
         out, glog = _give_cards(out, tabs, edits, who)
         log += glog
+    if sold_restore:                             # CARDS SOLD: pocket items after the table write
+        if not sold_keys:
+            return out if (edits or give) else b, log if (edits or give) else []
+        out, slog = _give_sold_cards(out, sold_keys, who)
+        log += slog if slog else [{'what': 'cards_sold', 'experimental': True,
+                                   'label': 'Sold collectible cards restored', 'from': len(sold_keys),
+                                   'to': len(sold_keys), 'cards': [fl.hexid(k) for k in sold_keys],
+                                   'character': who, 'items': 0}]
     return out, log

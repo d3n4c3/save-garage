@@ -25385,8 +25385,8 @@
     const exp = cur.filter(k => EXP_PICK.includes(k)).concat(sets ? ['cardsets'] : [], repair.includes('wyman_shells') ? ['wymanshells'] : [],
       repair.includes('hideout_watches') ? ['hideoutwatches'] : [], repair.includes('cards_back') ? ['cardsback'] : [],
       repair.includes('magazine_styles_unlock') ? ['magstyleunlock'] : [], repair.includes('magazine_styles_back') ? ['magstylesback'] : [],
-      repair.includes('kenton_back') ? ['kentonback'] : []);
-    const give = sets || (o.give && cur.includes('cards')) || repair.includes('card_items');
+      repair.includes('kenton_back') ? ['kentonback'] : [], repair.includes('cards_sold') ? ['cardssold'] : []);
+    const give = sets || (o.give && cur.includes('cards')) || repair.includes('card_items') || repair.includes('cards_sold');
     if (!cur.length && !repair.length) { delete d.collectibles; return; }
     d.collectibles = {categories: cur, card_items: sets || o.give ? 'give' : 'skip', watch_items: 'skip', ...(give ? {card_character: o.who} : {}),
                       ...(sets ? {cards: 'sets_but_one'} : {}), ...(repair.length ? {repair} : {}), ...(exp.length ? {experimental: exp} : {}),
@@ -25479,7 +25479,7 @@
     if (!(file in S.compExp)) S.compExp[file] = !!compExpKept()[file];
     const c = S.drafts[file]?.completion;
     return S.compExp[file] || !!S.stuntTick?.[file]?.size || !!(c?.sidemissions?.experimental || c?.gangs?.experimental || c?.encounters?.experimental || c?.activities2?.experimental
-      || c?.collectibles?.experimental?.some(x => ['cardsets', 'wymanshells', 'hideoutwatches', 'cardsback', 'magstyleunlock', 'magstylesback', 'kentonback'].includes(x)));
+      || c?.collectibles?.experimental?.some(x => ['cardsets', 'wymanshells', 'hideoutwatches', 'cardsback', 'magstyleunlock', 'magstylesback', 'kentonback', 'cardssold'].includes(x)));
   }
   function compExpSet(file, on) {
     S.compExp[file] = on;
@@ -26408,7 +26408,7 @@
     const rep = d.collectibles?.repair || [], hwKeys = (C.collectibles?.repairs?.hideoutWatches?.stuck || []).length;
     const hwPick = !!(d.hideoutWatches?.locations?.length || Object.values(d.hideoutWatches?.watches || {}).some(x => x?.length)) || rep.includes('hideout_watches');
     const ceOk = !!(C.collectibles?.repairs?.wymanShells?.swept || []).length || !!(C.collectibles?.repairs?.kentonBack?.swept || []).length;
-    const cePick = d.collectibles?.cards === 'sets_but_one' || rep.includes('wyman_shells') || rep.includes('cards_back') || rep.includes('kenton_back');
+    const cePick = d.collectibles?.cards === 'sets_but_one' || rep.includes('wyman_shells') || rep.includes('cards_back') || rep.includes('kenton_back') || rep.includes('cards_sold');
     const cbOk = !!(C.collectibles?.repairs?.cardsBack?.ready || []).length;
     const ms = C.collectibles?.repairs?.magazineStyles, msPick = rep.includes('magazine_styles_unlock') || rep.includes('magazine_styles_back');
     const msOk = !!(ms?.toUnlock || Object.keys(ms?.swept || {}).length);
@@ -26642,10 +26642,21 @@
     return `<div class="inputs card-opts">${give} ${who}${note}</div>`;
   }
   function cardRepair(s, c) {
-    const missing = c.items?.missing || 0, rep = draftOf(s.file).completion.collectibles?.repair || [];
-    return !missing ? '' : `<div class="field"><div class="name">Cards found but not in a pocket ${riskTag('untested')}<span class="help">${missing === 1 ? '1 card is' : `${nf.format(missing)} cards are`} marked found in this save, but the card isn’t in Lucia’s or Jason’s pocket. In the game every card you pick up goes in a pocket. Without it the card stays on the map and doesn’t count toward Don’t Touch My Deck (issue #121). This puts each missing card in the pocket picked above.</span></div>
+    const missing = c.items?.missing || 0, sold = c.items?.sold || S.comp[s.file]?.collectibles?.repairs?.cardsSold?.sold || 0;
+    const rep = draftOf(s.file).completion.collectibles?.repair || [], exp = compExpOn(s.file);
+    const miss = !missing ? '' : `<div class="field"><div class="name">Cards found but not in a pocket ${riskTag('untested')}<span class="help">${missing === 1 ? '1 card is' : `${nf.format(missing)} cards are`} marked found in this save, but the card isn’t in Lucia’s or Jason’s pocket. In the game every card you pick up goes in a pocket. Without it the card stays on the map and doesn’t count toward Don’t Touch My Deck (issue #121). This puts each missing card in the pocket picked above.</span></div>
       <div class="inputs">${rep.includes('card_items') ? '<span class="note">Will be given. Save edits to apply it.</span> <button class="btn small" data-act="coll-repair-undo" data-value="card_items">Undo</button>'
         : '<button class="btn small" data-act="coll-repair" data-value="card_items">Give the missing cards</button>'}</div></div>`;
+    // GitHub #532: sold/pawned cards (stateFlags 7) back to the reclaim shape with a pocket item (experimental)
+    const off = cp3Problem(esc('This is an experiment, and experiments are off.'), esc('Turn on Experimental at the top of this tab.')) + compExpBtn();
+    const soldField = !sold && !rep.includes('cards_sold') ? ''
+      : `<div class="field"><div class="name">Restore sold or pawned cards ${riskTag('experimental')}
+        <span class="help">Cards sold to a shop are marked returned in this save and have no pocket item, so they no longer show in the safehouse collection. This raises each sold card to the shape the game writes when a sold card is picked up again, and puts the card in the pocket picked above.</span>
+        <span class="help">${sold === 1 ? '1 card is' : `${nf.format(sold)} cards are`} sold or pawned in this save.</span>
+        <span class="help">Experimental and not tested on a PS5. Money from selling them is left as it is. Keep a copy of your save.</span></div>
+      <div class="inputs">${!exp ? off : rep.includes('cards_sold') ? '<span class="note">Will be restored. Save edits to apply it.</span> <button class="btn small" data-act="coll-repair-undo" data-value="cards_sold">Undo</button>'
+        : '<button class="btn small" data-act="coll-repair" data-value="cards_sold">Restore sold cards</button>'}</div></div>`;
+    return miss + soldField;
   }
   // 1.55.0 experiments of the collectibles (collectibles2 CARD SETS and WYMAN'S SHELLS): the card sets for the trophy,
   // and the undo of a sweep that marked Wyman's shells found (GitHub #166)
@@ -26755,6 +26766,7 @@
     return [(c.categories || []).length && {label: 'Collectibles: ' + c.categories.join(', ') + (c.cards === 'sets_but_one' ? ' (every card but one player per set, experimental)' : ''), value: '', newValue: 'found'},
       (c.categories || []).includes('cards') && c.card_items === 'give' && {label: `Collectible cards put in a pocket (${who})`, value: '', newValue: 'given'},
       rep.includes('card_items') && {label: `Cards found but not in a pocket, put in a pocket (${who})`, value: '', newValue: 'given'},
+      rep.includes('cards_sold') && {label: `Sold collectible cards restored (${who}) (experimental)`, value: '', newValue: 'in pocket'},
       rep.includes('wyman_shells') && {label: 'Wyman’s shells marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
       rep.includes('hideout_watches') && {label: 'Hideout watches marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
       rep.includes('kenton_back') && {label: 'Kenton’s treasures marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
