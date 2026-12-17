@@ -12574,7 +12574,7 @@
   }
 
   // ---- Equipment wheel props (engine/wheelprops.py, experimental): ScriptOutfits $0x49c1a68a hats / glasses / masks.
-  // One Jason mask (6fa0a94b) is PS5-confirmed; hats and glasses are untested. Never touches look kits / $0xcabbe057.
+  // Jason mask 6fa0a94b + novelty heads (#495 wolf/orange/cat) are PS5-confirmed; eagle omitted; hats/glasses untested.
   const wpCount = w => (w?.slots?.length ? 1 : 0);
   const wpEdit = w => ({experimental: true, who: w.who, slots: w.slots.map(x => ({category: x.category, index: x.index, item: x.item || null}))});
   function wpMain(s, who) {

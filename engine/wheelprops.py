@@ -20,6 +20,10 @@ CONFIRMED
   Jason's black surgical mask 6fa0a94b on a face-cover wheel row: PS5-tested (docs/outfit-notes.md) — shows on the
   wheel with no inventory row and survives save/load.
 
+NOVELTY HEADS (GitHub #495)
+  Wolf b6f2da7a, orange c69879c5 and cat f253ef95 on a face-cover (04d4c7f4) wheel row: PS5 community report on Jason
+  — they stay on the wheel. Offered for both characters; may clip on Lucia. Eagle 764295ab is left out (does not render).
+
 UNTESTED
   Hats and glasses on the wheel, and every other mask hash, are offered from the catalogue but not console-tested.
 
@@ -49,6 +53,14 @@ ROWS_PER = 3
 CONFIRMED = {
     0x6fa0a94b: {'who': 'jason', 'cat': 'masks', 'label': 'Black surgical mask', 'grade': 'ps5',
                  'note': 'PS5-confirmed on the equipment wheel with no inventory row (docs/outfit-notes.md).'},
+}
+# Novelty / mascot heads (#495): offered to both; confirmed on Jason (PS5 community). Eagle 764295ab omitted.
+NOVELTY_NOTE = ('PS5 community report on Jason: stays on the wheel. May clip on Lucia. '
+                'Eagle mascot head omitted (does not render).')
+NOVELTY = {
+    0xb6f2da7a: {'cat': 'masks', 'label': 'Wolf mascot head', 'grade': 'ps5', 'note': NOVELTY_NOTE},
+    0xc69879c5: {'cat': 'masks', 'label': 'Orange mascot head', 'grade': 'ps5', 'note': NOVELTY_NOTE},
+    0xf253ef95: {'cat': 'masks', 'label': 'Cat mascot head', 'grade': 'ps5', 'note': NOVELTY_NOTE},
 }
 
 
@@ -91,7 +103,16 @@ def _name(item, who):
         return None
     if item in CONFIRMED:
         return CONFIRMED[item]['label']
+    if item in NOVELTY:
+        return NOVELTY[item]['label']
     return garmentnames.label(item) or None
+
+
+def _wheel_ok(item, who):
+    """True when item is a CONFIRMED or NOVELTY pick offered for who."""
+    if item in NOVELTY:
+        return True
+    return item in CONFIRMED and CONFIRMED[item]['who'] == who
 
 
 def _catalogue(who):
@@ -113,6 +134,11 @@ def _catalogue(who):
         if h in seen:
             continue
         seen.add(h)
+        if h in NOVELTY:
+            meta = NOVELTY[h]
+            out.append({'id': fl.hexid(h), 'name': meta['label'], 'cat': meta['cat'], 'grade': meta['grade'],
+                        'note': meta['note']})
+            continue
         grade = 'ps5' if h in CONFIRMED and CONFIRMED[h].get('who') == who else 'untested'
         name = garmentnames.label(h) or (it.get('n') or '').split('garment_s01_')[-1].replace('_', ' ') or it['id']
         row = {'id': fl.hexid(h), 'name': name, 'cat': cat, 'grade': grade}
@@ -121,6 +147,12 @@ def _catalogue(who):
         out.append(row)
     for h, meta in CONFIRMED.items():
         if meta['who'] != who or h in seen:
+            continue
+        out.append({'id': fl.hexid(h), 'name': meta['label'], 'cat': meta['cat'], 'grade': meta['grade'],
+                    'note': meta['note']})
+        seen.add(h)
+    for h, meta in NOVELTY.items():
+        if h in seen:
             continue
         out.append({'id': fl.hexid(h), 'name': meta['label'], 'cat': meta['cat'], 'grade': meta['grade'],
                     'note': meta['note']})
@@ -150,7 +182,7 @@ def read(b):
         by_who[who][key].append({
             'index': len(by_who[who][key]), 'item': fl.hexid(item) if item else None,
             'name': _name(item, who), 'empty': item == 0,
-            'confirmed': bool(item and item in CONFIRMED and CONFIRMED[item]['who'] == who),
+            'confirmed': bool(item and _wheel_ok(item, who)),
         })
     chars = {}
     for who in WHO:
@@ -163,8 +195,10 @@ def read(b):
                           'rows': rows_w[:ROWS_PER]})
         chars[who] = {'slots': slots, 'catalogue': _catalogue(who)}
     return {'feature': FEATURE, 'characters': chars, 'risk': 'experimental',
-            'note': 'One mask (Jason’s black surgical mask) is PS5-confirmed on the wheel. Hats and glasses are untested. '
-                    'Only ScriptOutfits wheel rows are written; look kits and the character render cache are left alone.'}
+            'note': 'Jason’s black surgical mask and the wolf / orange / cat mascot heads are PS5-confirmed on the '
+                    'wheel (heads: community report on Jason; may clip on Lucia). Eagle head is not offered. Hats and '
+                    'glasses are untested. Only ScriptOutfits wheel rows are written; look kits and the character '
+                    'render cache are left alone.'}
 
 
 def _choice(choice):
@@ -206,7 +240,7 @@ def _choice(choice):
         if h:
             if h not in offered:
                 raise fl.FeatureError('not_offered', fl.hexid(h))
-            if h in CONFIRMED and CONFIRMED[h]['who'] != who:
+            if h in CONFIRMED and CONFIRMED[h]['who'] != who and h not in NOVELTY:
                 raise fl.FeatureError('not_offered', fl.hexid(h))
         key = (cat, idx)
         if key in seen:
