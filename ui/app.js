@@ -26946,22 +26946,34 @@
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
     const t = d.time || {hour: c.hour, minute: c.minute};
     const hp = d.health ?? w.health;
-    // GitHub #522: show Day N from LastTimeOfDay; advance rolls into the next day(s); warn before going backwards
+    // GitHub #522: Day N, advance, backwards warn; optional enterprise timer shift; read-only upcoming list
     const dayN = c.dayIndex != null ? c.dayIndex : null;
     const nowLabel = dayN != null ? `Day ${nf.format(dayN)}, ${two(c.hour)}:${two(c.minute)}`
       : `${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year}`;
     const back = d.time && ((d.time.hour < c.hour) || (d.time.hour === c.hour && d.time.minute < c.minute))
       && !(d.advanceHours > 0 || d.advanceDays > 0);
+    if (!back && d.shiftTimers) delete d.shiftTimers;
     const adv = d.advanceHours || d.advanceDays
       ? `<span class="note">Will advance by ${d.advanceDays ? `${nf.format(d.advanceDays)} day${d.advanceDays === 1 ? '' : 's'}` : ''}${d.advanceDays && d.advanceHours ? ' and ' : ''}${d.advanceHours ? `${nf.format(d.advanceHours)} hour${d.advanceHours === 1 ? '' : 's'}` : ''}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="time">Undo</button>`
       : '';
-    const time = worldField('In-game clock', 'tested', `Now ${nowLabel} on the game’s clock (LastTimeOfDay). Advancing rolls into the next day or days. Setting an earlier time of day moves the clock backwards and can leave cooldowns stuck ahead of you.`,
+    const shiftBox = back
+      ? `<label class="row" id="w-shift-timers"><input type="checkbox" data-world="shiftTimers" ${d.shiftTimers ? 'checked' : ''}> Also shift enterprise cooldown / restock timestamps by the same amount (−1 left alone). ${riskTag('experimental')}</label>`
+      : '';
+    const time = worldField('In-game clock', 'tested', `Now ${nowLabel} on the game’s clock (LastTimeOfDay). Advancing rolls into the next day or days. Setting an earlier time of day moves the clock backwards and can leave cooldowns stuck ahead of you; optionally shift the named enterprise timestamps with it.`,
       `<div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
         <div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>
-        ${back ? `<p class="note warn" id="w-time-back">This time is earlier than now. Moving the clock backwards can leave cooldowns and restocks stuck in the future. Prefer Advance below when you only want time to pass.</p>` : ''}
+        ${back ? `<p class="note warn" id="w-time-back">This time is earlier than now. Moving the clock backwards can leave cooldowns and restocks stuck in the future. Prefer Advance below when you only want time to pass, or tick the shift option to move the named enterprise timestamps with the clock.</p>${shiftBox}` : ''}
         <div class="world-acts">${adv || ''}<button class="btn small" data-act="world-fill" data-what="advance" data-hours="1">+1 hour</button>
           <button class="btn small" data-act="world-fill" data-what="advance" data-hours="6">+6 hours</button>
           <button class="btn small" data-act="world-fill" data-what="advance" data-days="1">+1 day</button></div>`);
+    const Tm = w.timers, upcoming = Tm?.upcoming || [];
+    const timersList = upcoming.length
+      ? `<ul class="note" id="w-timers-list">${upcoming.map(x =>
+          `<li><span class="fig" data-no-i18n>${esc(x.enterprise)}</span> ${esc(x.field)} — in ${esc(String(x.inHours))} hour${x.inHours === 1 ? '' : 's'}</li>`).join('')}</ul>`
+      : `<p class="note" id="w-timers-list">${Tm?.problem ? esc('Scheduled timers can’t be read in this save yet.') : 'No enterprise timestamps later than the clock.'}</p>`;
+    const timers = worldField('Scheduled enterprise timers', 'experimental',
+      Tm?.note || 'Enterprise timestamps later than LastTimeOfDay. ScriptCachedTimer is not listed.',
+      timersList, upcoming.length ? `${nf.format(upcoming.length)} upcoming` : 'None upcoming');
     const health = worldField('Health', 'tested', `Now ${nf2.format(w.health)}. Up to ${nf.format(w.healthMax)}; above 100 is overpowered health.`,
       `<div class="cell pp3-slide ${d.health != null ? 'changed' : ''}"><label for="w-hp">Health</label><span class="with-unit"><input id="w-hp" type="number" min="1" max="${w.healthMax}" step="any" value="${hp}" data-world="health" data-was="${esc(nf2.format(w.health))}">
           <button class="btn small" data-act="world-fill" data-what="health">Max</button></span>
@@ -26975,6 +26987,7 @@
       <section class="group pp3-group" aria-labelledby="pp3-hp-h"><div class="section-head"><h3 id="pp3-hp-h">Health and armour</h3></div><div class="pp3-cards">${health}${armour}</div></section>
       ${relationshipGroup(w.player, d)}
       ${mapGroup(s, time)}
+      <section class="group pp3-group" aria-labelledby="pp3-timers-h"><div class="section-head"><h3 id="pp3-timers-h">Scheduled timers</h3></div><div class="pp3-cards">${timers}</div></section>
       ${radioPhoneGroup(s)}</div>`;
   }
 
@@ -27832,10 +27845,13 @@
       const ok = el.value !== '' && Number.isInteger(v) && v >= 0 && v <= (what === 'hour' ? 23 : 59);
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
       delete d.advanceHours; delete d.advanceDays;   // a hand-set time replaces an advance (#522)
-      if (!ok) { delete d.time; }
-      else if (t.hour === c.hour && t.minute === c.minute) delete d.time;
+      if (!ok) { delete d.time; delete d.shiftTimers; }
+      else if (t.hour === c.hour && t.minute === c.minute) { delete d.time; delete d.shiftTimers; }
       else d.time = t;
       for (const x of $$('#w-hour, #w-min')) x.closest('.cell')?.classList.toggle('changed', !!d.time);   // the time picked shows as a change
+      S.mainKey = ''; renderMain(); renderPending(); renderCounts(); return;
+    } else if (what === 'shiftTimers') {
+      if (el.checked && d.time) d.shiftTimers = true; else delete d.shiftTimers;
       S.mainKey = ''; renderMain(); renderPending(); renderCounts(); return;
     } else if (what === 'health') {
       const ok = el.value !== '' && v >= 1 && v <= w.healthMax;
@@ -30985,6 +31001,7 @@
     const worldList = [(w.advanceHours || w.advanceDays) && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '',
         newValue: `+${[w.advanceDays ? `${w.advanceDays}d` : '', w.advanceHours ? `${w.advanceHours}h` : ''].filter(Boolean).join(' ')}`},
       w.time && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
+      w.shiftTimers && {label: 'Enterprise timers', value: 'as saved', newValue: 'shift with clock (experimental)'},
       w.health != null && {label: 'Health', value: now ? now.health : '', newValue: w.health},
       w.armour && {label: 'Armour', value: now ? now.armour : '', newValue: 'full'},
       w.radio?.vault && {label: 'Radio station: The Vault Radio', value: 'locked', newValue: 'unlocked'},
@@ -32526,9 +32543,9 @@
       else if (what === 'teleport') { delete d.teleport; const st = tpx(s.file); st.m = st.res = st.problem = st.mode = st.raw = null; }
       else if (what === 'relationshipForce') { if (a === 'world-fill') d.relationshipForce = true; else delete d.relationshipForce; }
       else if (what === 'time') {   // GitHub #522: undo an advance or a hand-set time
-        delete d.time; delete d.advanceHours; delete d.advanceDays;
+        delete d.time; delete d.advanceHours; delete d.advanceDays; delete d.shiftTimers;
       } else if (what === 'advance') {   // forward-only clock move that rolls the date
-        delete d.time;
+        delete d.time; delete d.shiftTimers;
         const hours = parseInt(b.dataset.hours || '0', 10) || 0, days = parseInt(b.dataset.days || '0', 10) || 0;
         if (a === 'world-fill' && (hours > 0 || days > 0)) {
           d.advanceHours = (d.advanceHours || 0) + hours;
@@ -33041,6 +33058,7 @@
     if (el.id === 'ga-standout-spot') { S.ga.standoutSpot = el.value; return; }
     if (el.dataset.worldProfile !== undefined) { onProfilePick(el); return; }   // World: the criminal profile pick
     if (el.dataset.worldProfileLevel !== undefined) { onProfileLevel(el); return; }   // World: the breaking-point level pick
+    if (el.dataset.world === 'shiftTimers') { onWorld(el); return; }   // #522: optional enterprise timer shift with backwards clock
     if (el.dataset.tpLevel !== undefined) {         // Teleport: street level, lowest level or upper floor, for the marker as it is and the next one
       const st = tpx(S.slot);
       st.level = el.value;

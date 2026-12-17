@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""GitHub #522: advance the in-game clock so the date rolls, and surface Day N from LastTimeOfDay.
+"""GitHub #522 phase 1: advance the in-game clock so the date rolls, and surface Day N from LastTimeOfDay.
 
-Timers / Scheduled view are out of scope until their section layouts are confirmed in the save format.
+Enterprise timer listing and optional shift are covered in test_timers_522.py (phase 2).
 """
 import calendar
 import pathlib
