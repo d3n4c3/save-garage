@@ -9293,8 +9293,17 @@
   // opened, and it is let go when the section leaves the page (b3dMount/b3dClose, from the render's after-pass). Inside
   // the Body sliders section only. When the models aren't reachable (offline, grant refused, no base) it says so, as the
   // Wardrobe view does, and draws nothing.
-  let B3_MOD = null, B3_POSE = null;
-  const b3dModule = () => (B3_MOD ||= import('./body3d.js' + m3dVer()).then(m => { B3_POSE = m.bodyPose; return m; }).catch(e => { B3_MOD = null; throw Object.assign(e, {code: 'module'}); }));
+  let B3_MOD = null, B3_POSE = null, B3_GAME = null;
+  const b3dModule = () => (B3_MOD ||= import('./body3d.js' + m3dVer()).then(m => { B3_POSE = m.bodyPose; B3_GAME = m.blendPose ? m : null; return m; }).catch(e => { B3_MOD = null; throw Object.assign(e, {code: 'module'}); }));
+  // the game's own body-shape poses (experimental; the pose maths is ported from romeroej2's upstream PR #464,
+  // ui/body-preview.js). Per character: the loaded pose files {name: {bone: {t, r, s}}}, 'failed' when they can't be
+  // read (then the preview falls back to body3d.js bodyPose), and the per-control changes against neutral for the
+  // loaded model. Cached for the page's life; a failed load is tried again on the next open.
+  const B3_POSES = {}, B3_POSEJOB = {}, B3_DELTA = {};
+  const B3_POSE_NOTE = {
+    game: 'Lucia and Jason are shown on the game’s own body. Each slider moves the same body bones the game moves for that control, using the game’s own body-shape data (experimental).',
+    estimated: 'Lucia and Jason are shown on the game’s own body. Each slider moves the same body bones the game moves for that control, using the game’s own body-shape data (experimental). A negative amount of a control the game only stores the positive end of is mirrored from that end, so it is an estimate.',
+    approx: 'Lucia and Jason are shown on the game’s own body. Each slider scales the matching part of the body, as an approximate guide.'};
   const B3 = {host: null, viewer: null, who: '', base: '', want: null, key: '', quality: '', run: null, ctl: null, framed: false, failed: '', loading: false, spin: false,
     idle: {rig: null, clock: 0, prev: 0, drawn: 0, amp: 0, active: false, bound: null}};
   // the preview plays the SAME idle animation the new Wardrobe shows (ui/wardrobe/viewer-idle.js, createIdle), over the
@@ -9422,6 +9431,7 @@
     host?.querySelectorAll('[data-act="bs-3d-do"], [data-act="bs-3d-spin"]').forEach(btn => { btn.disabled = !B3.viewer?.renderer; });
     const spinBtn = host?.querySelector('[data-act="bs-3d-spin"]');
     if (spinBtn) spinBtn.setAttribute('aria-pressed', String(!!B3.spin));
+    b3dNote();
     if (!msg) return;
     msg.classList.toggle('is-err', !!(B3.failed && B3.failed !== 'none'));
     msg.textContent = B3.failed ? T(M3D_ERR[B3.failed] || M3D_ERR.offline) : B3.loading ? T('Loading the 3D model…') : '';
@@ -9444,7 +9454,7 @@
     const look = b3dLook(who), key = `${who}|${q}|${look}`;
     B3.want = {who, q, look, key};
     // already on this character, quality and look: re-shape from the sliders now, live, with no reload
-    if (B3.viewer?.renderer && B3.key === key && B3_POSE) { B3.viewer.setPose(B3_POSE(b3dRegions(who))); b3dMarks(); return; }
+    if (B3.viewer?.renderer && B3.key === key && B3_POSE) { B3.viewer.setPose(b3dShape(who)); b3dMarks(); return; }
     if (B3.run) return;                                      // a load is under way; it takes B3.want when it is free
     B3.run = (async () => {
       for (let n = 0; n < 6 && B3.host && B3.want && B3.want.key !== B3.key; n++) {
@@ -9471,7 +9481,9 @@
           if (!B3.viewer.renderer) { done(); break; }
           // the slider body shape, then the game's relaxed standing pose over it, then bind the idle rig to that pose so
           // the breathing turns the bones on top (the same layering the Wardrobe uses: setPose shape, setStance stance, idle)
-          B3.viewer.setPose(B3_POSE(b3dRegions(want.who)), false);
+          await b3dLoadPoses(want.who, ctl.signal);          // the game's own body-shape poses (cached; 'failed' falls back)
+          if (!B3.host || ctl.signal.aborted || !B3.viewer?.renderer) { done(); break; }
+          B3.viewer.setPose(b3dShape(want.who), false);
           b3dStance(want.who);
           b3dIdleBind();
           if (!B3.framed) { B3.viewer.frame(); B3.framed = true; } else B3.viewer.render();
@@ -9487,8 +9499,56 @@
       B3.run = null; B3.loading = false; b3dMarks();
     })();
   }
+  async function b3dLoadPoses(who, signal) {
+    if (B3_POSES[who] && B3_POSES[who] !== 'failed') return B3_POSES[who];
+    if (!B3_GAME) return 'failed';
+    if (B3_POSEJOB[who]) return B3_POSEJOB[who];
+    const files = B3_GAME.poseFiles(w3dChar(who)?.poses);
+    if (!files.neutral) { B3_POSES[who] = 'failed'; return 'failed'; }
+    const job = B3_POSEJOB[who] = (async () => {
+      const out = {};
+      const keys = Object.keys(files).sort((a, b) => Number(/chest|breast/.test(b)) - Number(/chest|breast/.test(a)));
+      let next = 0;
+      const worker = async () => {
+        while (next < keys.length) {
+          const k = keys[next++];
+          const r = await fetch(files[k], {credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', signal: signal || AbortSignal.timeout(15000)});
+          if (!r.ok) throw new Error('pose ' + k);
+          const j = await r.json();
+          if (!j?.bones || typeof j.bones !== 'object') throw new Error('pose ' + k);
+          out[k] = j.bones;
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      return out;
+    })().then(out => { B3_POSES[who] = out; return out; }, () => { B3_POSES[who] = 'failed'; return 'failed'; })
+      .finally(() => { delete B3_POSEJOB[who]; });
+    return job;
+  }
+  // the body shape for the sliders as they stand: the game's own pose changes where they loaded, and body3d.js bodyPose
+  // for the sliders (or the whole figure) the game data can't cover. Returns the setPose argument.
+  function b3dShape(who) {
+    const amounts = b3dRegions(who), data = B3_POSES[who], rest = B3.viewer?.base?.rest;
+    if (!B3_GAME || !rest || !data || data === 'failed') { B3.poseNote = 'approx'; return B3_POSE(amounts); }
+    let d = B3_DELTA[who];
+    if (!d || d.rest !== rest || d.data !== data) {
+      const deltas = {};
+      for (const [k, bones] of Object.entries(data)) if (k !== 'neutral') deltas[k] = B3_GAME.poseDelta(rest, data.neutral, bones);
+      d = B3_DELTA[who] = {rest, data, deltas};
+    }
+    const r = B3_GAME.blendPose(rest, d.deltas, amounts);
+    const bones = {...r.bones};
+    const fb = Object.keys(r.fallback);
+    if (fb.length) for (const [k, v] of Object.entries(B3_POSE(r.fallback).bones || {})) bones[k] ||= v;
+    B3.poseNote = r.estimated.length ? 'estimated' : fb.length && !r.game.length ? 'approx' : 'game';
+    return {bones};
+  }
+  function b3dNote() {
+    const n = B3.host?.closest('[data-b3d-host]')?.querySelector('.b3d-note');
+    if (n && B3.poseNote) { const t = T(B3_POSE_NOTE[B3.poseNote]); if (n.textContent !== t) n.textContent = t; }
+  }
   // the body follows a slider while it is dragged (the input handler): a reshape on the real mesh, no reload
-  function b3dLive(who) { if (B3_POSE && B3.viewer?.renderer && B3.who === who && ['lucia', 'jason'].includes(who)) B3.viewer.setPose(B3_POSE(b3dRegions(who))); }
+  function b3dLive(who) { if (B3_POSE && B3.viewer?.renderer && B3.who === who && ['lucia', 'jason'].includes(who)) { B3.viewer.setPose(b3dShape(who)); b3dNote(); } }
   // the preview's buttons: open or close it, the view controls (turn, zoom, reset) and the turntable
   function onBody3d(a, b) {
     const who = ['lucia', 'jason'].includes(b.dataset.who) ? b.dataset.who : S.wd.who === 'jason' ? 'jason' : 'lucia';
