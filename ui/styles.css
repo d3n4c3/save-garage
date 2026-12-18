@@ -6148,3 +6148,8 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .st-stance-k { font-size: 12px; font-weight: 600; opacity: .85; }
 .nl-demon-card { margin: 10px 0 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.14)); background: var(--panel-2, rgba(255,255,255,.03)); }
 .nl-demon-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+
+/* Plate Studio */
+.ps-studio { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); background: var(--panel-2, rgba(255,255,255,.03)); display: grid; gap: 6px; }
+.ps-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ps-pills { display: flex; gap: 6px; flex-wrap: wrap; }

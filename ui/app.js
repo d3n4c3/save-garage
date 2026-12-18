@@ -8942,6 +8942,7 @@
       <section class="group wd-tool-sec">${shBlock(s, true)}</section>
       <section class="group wd-tool-sec">${eqMain(s, who)}</section>
       <section class="group wd-tool-sec mc-sec">${mcBlock(s, who)}</section>
+      <section class="group wd-tool-sec wp-sec">${wpMain(s, who)}</section>
       ${gtBlock(s)}
       ${fixes ? `<div class="wd-fixes-wrap">${fixes}</div>` : ''}</div>`;
   }
@@ -12124,6 +12125,18 @@
     {id: 'sirjoseph-console', who: 'all', title: 'Console sliders (unlabeled)', creator: '@SirJosephWindsr',
       url: 'https://x.com/SirJosephWindsr/status/2132060017071141177',
       code: 'SGBODY1-5d4a9ff1.c5591e92.2484bc76.8c15bc00.265cffcd.6ea43d5e.20d5bef1.d39ea025.cec44cd0.5c398b98.a9024134.830441f3.5e42ac26.b0b8830d.73042db1'},
+    {id: 'bando-lucia-chubby', who: 'lucia', title: '“Lil chubby” Lucia', creator: '@bando204',
+      url: 'https://x.com/bando204/status/2132624368597381597',
+      code: 'SGBODY1-dba1c2ee.9187134f.0246007a.03266a09.a26315f1.dd6b31c0.5fc43ddb.ba26c63b.7e784350.ca9a0cef.5c398b98.bc2d2c58.32175688.9a172612.01f83d44.ad2717eb.a968f6c6.ab85b1e4.ef2513c3.61a642b9.bcbdc322.3e6c15d6.afe7c820.969e1dea.c16b785b.1ca109c3'},
+    {id: 'chud-vicki', who: 'all', title: '“Vicki” body', creator: '@chudvyre_',
+      url: 'https://x.com/chudvyre_/status/2131897564547207300',
+      code: 'SGBODY1-f2c26caf.9187134f.1cf9908b.452ea98b.52e888ed.c5591e92.a02925f9.4ad6ac1f.c411ae2b.5bd25f27.2d02bc5c.39eafc9b.2d3c0db5.cef84f6f.d39ea025.cec44cd0.cc6eb932.1d70a417.a93712f0.84e79dec.1d936876.e2cf81e3.4a8df156.55bc168d.3845e72b.78dbdd55.535c3858.c16b785b.0a4780c5'},
+    {id: 'jp-big-jason', who: 'jason', title: 'Big boy Jason', creator: '@jp_plot2040',
+      url: 'https://x.com/jp_plot2040/status/2132215692166402053',
+      code: 'SGBODY1-507502c0.c5c3ad9c.ccab89e0.4fcb2f11.3c950c9c.ee3791e9.9329c037.08d89ab2.244d4dde.1a9d67f6.59a1f2b7.fb969d19'},
+    {id: 'chud-jason-muscular', who: 'jason', title: 'Muscular Jason (original)', creator: '@chudvyre_',
+      url: 'https://x.com/chudvyre_/status/2131815955139584068',
+      code: 'SGBODY1-bb53d042.07168619.0f29664d.2de666db.2b7db278.ae407e41.0c24c77c.ab0ce5d8.3b5365db.41255628.bec15f6b.4db43c13.a74ebb70.128a6180.3da66ca2.614a7a97.304b6df1.bcbdc322.eb20cc79.969e1dea'},
   ];
   function bsLookbook(who, on) {
     const f = S.wd.lbFilter || who;
@@ -13444,7 +13457,7 @@
     const sel = (OE.sel[s.file] ||= {})[who] || 'current', dr = draftOf(s.file).outfitEditor?.[who] || {slots: {}};
     // Import a shared outfit: under step 2, a quiet second way to fill an outfit
     const imp = `<div class="osh-bar wd3-imp"><button type="button" class="btn small quiet" data-act="osh-open">${ic('upload')}<span>Import a shared outfit</span></button>
-      <span class="w3e-fine">${esc(T('From a code (SG2-… or SG1-…) or an outfit file.'))}</span></div>`;
+      <span class="w3e-fine">${esc(T('From a code (SG2-… or SG1-…) or an outfit file.'))}</span></div>${ofLookbook(who)}`;
     const ready = w3dReady(who), name = id => w3eNice(w3dName(id, who), who, id), kind = id => w3eKindName(who, id);
     // the flat stage: the outfit's picture, else (1.53.1) a placeholder while the 3D models are still coming, else the
     // line that the 3D view isn't available (no models, no WebGL)
@@ -13869,6 +13882,26 @@
     $('#osh-msg')?.focus({preventScroll: true});
   }
   // the Import a shared outfit panel: paste or open, then the preview, the slot and Put it in
+  // Outfit Lookbook: verified community outfit codes (SG2-J) from X, read by the Import a shared outfit flow (oshRead)
+  const OF_LOOKBOOK = [
+    {id: 'sulez-full', who: 'jason', title: 'Full fit', creator: '@1sulez',
+      url: 'https://x.com/1sulez/status/2132899215604879609',
+      note: 'Some torso pieces are unnamed or experimental.',
+      code: 'SG2-J-YP7CF-MAC00-4M0VR-H7B60-32G18-WG9N0-1702N-T1DD1-F53HV-BEY22-YA0TS-91Q65-WMC8Y-SZMGB-S8RN0-P1JJQ-JGW3B-D0D40-1HGW5-G3V01-NT37Z-G'},
+    {id: 'otouto-jason', who: 'jason', title: 'Jason fit', creator: '@Otouto100',
+      url: 'https://x.com/Otouto100/status/2131768405137269144', note: '',
+      code: 'SG2-J-CBYEQ-WCFRA-G6B03-30016-TMM2R-DEG6B-WJ548-160QJ-G6PA8-DSGHA-W09XE-YA1QA-KT0P5-WM4WG-W2MM0-4JG2P-8'},
+  ];
+  function ofLookbook(who) {
+    const rows = OF_LOOKBOOK.map(p => `<li class="bs-lb-item${p.who === who ? ' is-match' : ''}"><div class="bs-lb-meta">
+        <span class="bs-lb-title">${esc(p.title)}</span><span class="bs-lb-tag">${esc(whoName(p.who))}</span>
+        <a class="bs-lb-credit" href="${esc(p.url)}" target="_blank" rel="noopener" data-no-i18n>${esc(p.creator)}</a>
+        ${p.note ? `<span class="w3e-fine">${esc(p.note)}</span>` : ''}</div>
+      <button type="button" class="btn small" data-act="osh-lookbook" data-id="${esc(p.id)}">${esc('Apply')}</button></li>`).join('');
+    return `<div class="bs-lookbook of-lookbook"><div class="bs-lb-head"><strong>${esc('Outfit Lookbook')}</strong>
+        <span class="w3e-fine">${esc('Community outfit codes. Apply reads the code here, in Import a shared outfit: you see the outfit and its check, then put it in a free slot.')}</span></div>
+      <ul class="bs-lb-list">${rows}</ul></div>`;
+  }
   function oshPanel(s, who, c) {
     const o = oshPicked(), dr = draftOf(s.file).outfitEditor?.[who] || {}, other = who === 'lucia' ? 'jason' : 'lucia';
     if (o && OSH.who !== who) {                                // switched character: its own free slot and its own check
@@ -13939,7 +13972,7 @@
     }
     return `<section class="osh-imp" aria-labelledby="osh-h"><div class="w3e-sec-h"><h4 class="w3e-h" id="osh-h">Import a shared outfit</h4></div>
       <p class="w3e-fine">Paste a code someone shared (it starts with SG2- or SG1-), or open an outfit file (.sgoutfit.json). You see the outfit and what the check says before anything changes.</p>
-      ${input}${err}${prev}</section>`;
+      ${input}${ofLookbook(who)}${err}${prev}</section>`;
   }
   async function onShare(a, b) {
     const s = slotOf(S.slot); if (!s) return;
@@ -13966,6 +13999,14 @@
     }
     if (a === 'osh-open') { OSH.open = true; wdRender(true); $('#osh-code')?.focus({preventScroll: true}); return; }
     if (a === 'osh-close') { oshReset(s.file); wdRender(true); $('[data-act="osh-open"]')?.focus({preventScroll: true}); return; }
+    if (a === 'osh-lookbook') {                  // Outfit Lookbook: the code goes through Import a shared outfit
+      const p = OF_LOOKBOOK.find(x => x.id === b.dataset.id);
+      if (!p) return;
+      oshReset(s.file); OSH.open = true; OSH.text = p.code;
+      if (p.who !== who) { S.wd.who = p.who; toast(T(`Switched to ${whoName(p.who)}: this outfit is ${whoName(p.who)}’s.`)); }
+      await oshRead(s.file, p.who, 'code', p.code);
+      return;
+    }
     if (a === 'osh-read') { OSH.text = $('#osh-code')?.value || OSH.text; await oshRead(s.file, who, 'code', OSH.text); return; }
     if (a === 'osh-put') {
       const o = oshPicked(), c = oeChar(s.file, who);
@@ -17374,14 +17415,14 @@
   // MODS, experimental: only with Experimental on and a car whose parts can be changed, and only a design or frame its
   // model is offered). A car that can't take a part is skipped and the list says why. Nothing is written until the save
   // is saved; Undo puts every car's plate edits back as they were before Apply.
-  const GB = () => (S.ga.bulk ||= {text: '', design: '', frame: '', cls: '', off: {}, q: '', grp: '', undo: null, done: 0, open: false});
+  const GB = () => (S.ga.bulk ||= {text: '', design: '', frame: '', cls: '', off: {}, q: '', grp: '', undo: null, done: 0, open: false, ps: ''});
   const GB_TEXT = 'Plate text is tested on a PS5. A plate design or frame is a Mod shop part: experimental, only with Experimental on.';
   // the designs the save's cars are offered: plate definition -> {name, img, group, seen, words: {car word or bike word}}
   function gbDesigns(file) {
     const out = {};
     for (const [w, d] of Object.entries(S.garage[file]?.mods?.plates || {})) {
       const x = out[d.design] ||= {design: d.design, name: d.name, img: d.img, group: d.group, seen: false, words: []};
-      x.words.push(w); x.seen = x.seen || d.seen;
+      x.words.push(w); x.seen = x.seen || d.seen; x.shop = x.shop || d.shop;
     }
     return out;
   }
@@ -17435,6 +17476,83 @@
     return pl?.blank && !gaExpSaved() ? {...pl, error: 'plate_blank_exp'} : pl;
   }
   const gbName = c => (c.m?.label || c.v.label || c.v.model) + (c.a ? ` (${T('being added')})` : '');
+  // Plate Studio: quick filters over the bulk tool's plate designs, and one-click packs. Designs are plate definition
+  // ids of engine/garageplatedesigns.py (94 designs, 38 sold in the shop); a pack applies car by car the way gbApply does,
+  // and keeps one Undo for the whole pack, so Undo and the save path are the bulk tool's own.
+  const PS_FILTERS = [['', 'All'], ['shop', 'Shop'], ['rare', 'Rare / Unlisted'], ['blank', 'Blank']];
+  const psKeep = (ps, d) => ps === 'shop' ? !!d.shop : ps === 'rare' ? !d.shop : true;
+  const PS_PACKS = [
+    {id: 'blank', label: 'All Blank / Clean', tip: 'A blank plate text on every ticked car (experimental, needs Experimental on)', blank: true},
+    {id: 'vice', label: 'All Vice / Classic', tip: 'Leonida Classic: White, Red and Green, cycling across the ticked cars', designs: ['0f1064c2', 'f68e33be', '0c5c5f5a']},
+    {id: 'gov', label: 'Government / Service', tip: 'Government and emergency plates, cycling across the ticked cars', designs: ['28abd926', '562ee75d', '7ed91886', 'ea6fa7ae', '1679e42c', '09d139d5', 'c8cf2512']},
+    {id: 'rare', label: 'Rare / Unlisted Showcase', tip: 'Plates the shop doesn’t sell, cycling across the ticked cars', rare: true},
+  ];
+  function psStudio(file, designs, exp) {
+    const B = GB(), ds = Object.values(designs);
+    const n = k => nf.format(k === 'blank' ? 1 : ds.filter(d => psKeep(k, d)).length);
+    const pills = PS_FILTERS.map(([k, label]) => `<button type="button" class="btn small${(B.ps || '') === k ? '' : ' quiet'}" data-gb="ps-filter" data-ps="${k}" aria-pressed="${(B.ps || '') === k}">${esc(T(label))} (${n(k)})</button>`).join('');
+    const packs = PS_PACKS.map(p => `<button type="button" class="btn small" data-gb="ps-pack" data-pack="${p.id}" title="${esc(T(p.tip))}"${exp || p.blank && gaExpSaved() ? '' : ' disabled'}>${esc(T(p.label))}</button>`).join('');
+    return `<div class="ps-studio"><div class="ps-row"><strong>${esc(T('Plate Studio'))}</strong> ${riskTag('experimental')}
+        <div class="ps-pills" role="group" aria-label="${esc(T('Plate filter'))}">${pills}</div></div>
+      ${B.ps === 'blank' ? `<p class="ge-fine">${esc(T(gaExpSaved() ? 'Blank plate: a plate text of only spaces. Experimental, not tested on a PS5.' : 'A blank plate is experimental: turn on Experimental at the top of the Garage tab to use one.'))}
+        <button type="button" class="btn small" data-gb="ps-blank"${gaExpSaved() ? '' : ' disabled'}>${esc(T('Use a blank plate text'))}</button></p>` : ''}
+      <div class="ps-row"><span class="ge-fine">${esc(T('Plate Studio Packs: apply to the ticked cars below (nothing is written until you save; Undo puts the plates back).'))}</span>
+        <div class="ps-pills">${packs}</div></div></div>`;
+  }
+  // one car, as gbApply does it for each ticked car
+  function gbApplyOne(file, c, p) {
+    const g = gaDraft(file), v = c.v;
+    if (c.a) { c.a.plate = p.text; return; }
+    if (p.text) { if (p.text === v.plate) delete g.plates[v.key]; else g.plates[v.key] = {key: v.key, from: v.plate || '', to: p.text}; }
+    const set = {...(g.mods[v.key] || {})};
+    for (const [slot, w] of [['plate_front_rear', p.design], ['plate_base', p.frame]]) {
+      if (!w) continue;
+      if (w === (v.mods?.slots?.[slot]?.part ?? null)) delete set[slot]; else set[slot] = w;
+    }
+    if (Object.keys(set).length) g.mods[v.key] = set; else delete g.mods[v.key];
+  }
+  function psPack(file, id) {
+    const B = GB(), designs = gbDesigns(file), p = PS_PACKS.find(x => x.id === id);
+    if (!p) return;
+    if (p.blank ? !gaExpSaved() : !gaExpOn(file)) { toast(T('Turn on Experimental at the top of the Garage tab first.')); return; }
+    const all = gbCars(file, true);
+    const cars = all.filter(c => (!B.cls || c.cls === B.cls) && !B.off[c.key]);
+    if (!cars.length) { toast(T('Tick at least one car first.')); return; }
+    if (!confirm(T(`${p.label}: apply to ${nf.format(cars.length)} ticked car(s)?`) + '\n\n' + T('Nothing is written until you save, and Undo puts the plates back.'))) return;
+    const save = {text: B.text, design: B.design, frame: B.frame, off: B.off};
+    const undo = {plates: {}, mods: {}, adds: {}};
+    let done = 0, skipped = 0, i = 0;
+    const pool = p.rare ? Object.values(designs).filter(d => !d.shop).map(d => d.design).sort() : (p.designs || []).filter(d => designs[d]);
+    for (const c of cars) {
+      B.frame = '';
+      if (p.blank) { B.text = ' '.repeat(8); B.design = ''; }
+      else {
+        B.text = '';
+        let pick = '';
+        for (let k = 0; k < pool.length && !pick; k++) {
+          const d = pool[(i + k) % pool.length];
+          if (gbPlan(file, c.v, {...B, design: d}, designs, c.a).design) pick = d;
+        }
+        if (!pick) { skipped++; continue; }
+        B.design = pick; i = (pool.indexOf(pick) + 1) % pool.length;
+      }
+      const plan = gbPlan(file, c.v, B, designs, c.a);
+      if (!plan.text && !plan.design) { skipped++; continue; }
+      const g = gaDraft(file), v = c.v;
+      if (c.a) undo.adds[c.ak] = c.a.plate ?? null;
+      else {
+        undo.plates[v.key] = g.plates[v.key] ? {...g.plates[v.key]} : null;
+        undo.mods[v.key] = g.mods[v.key] ? {...g.mods[v.key]} : null;
+      }
+      gbApplyOne(file, c, plan);
+      done++;
+    }
+    Object.assign(B, save);
+    if (done) B.undo = undo;
+    B.done = done;
+    gaTidy(file); gaRender(); renderPending(); renderCounts();
+    toast(T(`${p.label}: changed ${nf.format(done)} car(s)${skipped ? `, skipped ${nf.format(skipped)}` : ''}. Not saved yet.`), done ? 'ok' : '');
+  }
   function gaBulkPlates(s) {
     const file = s.file, G = S.garage[file], B = GB();
     if (!G?.vehicles?.length) return '';
@@ -17450,7 +17568,7 @@
     const nothing = !B.text && !B.design && !B.frame;
     // the design pictures: a search and a group filter, as the Mod shop's plate pictures
     const q = B.q.trim().toLowerCase(), groups = gePlateGroups(file).filter(g => ds.some(d => d.group === g.key));
-    const tiles = ds.filter(d => (!B.grp || d.group === B.grp) && (!q || d.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    const tiles = ds.filter(d => (!B.grp || d.group === B.grp) && (!q || d.name.toLowerCase().includes(q)) && psKeep(B.ps, d)).sort((a, b) => a.name.localeCompare(b.name, 'en'))
       .map(d => `<button type="button" class="ge-pl${d.design === B.design ? ' is-on' : ''}" data-gb="design" data-d="${esc(d.design)}" aria-pressed="${d.design === B.design}"${exp ? '' : ' disabled'} title="${esc(d.name)}">
         <img src="${esc(d.img)}" alt="" width="96" height="48" loading="lazy" decoding="async"><span class="ge-pl-n" data-no-i18n>${esc(d.name)}</span>${d.seen ? '' : `<span class="ge-pl-new">${esc(T('Never seen in a save'))}</span>`}</button>`).join('');
     const frames = [...new Set(cars.flatMap(c => (geSlots(file, c.v.model) || []).find(x => x.slot === 'plate_base')?.options || []))]
@@ -17467,6 +17585,7 @@
         <p class="ge-fine">${esc(T('To place spaces yourself, type all 8 positions: a space is a blank position, anywhere but the last.') + ' ' + T(exp ? 'Only spaces makes a blank plate: experimental, not tested on a PS5. The game may show the car’s registered plate instead.' : 'A blank plate is experimental: turn on Experimental at the top of the Garage tab to type one.'))}</p>
         ${pl && !pl.error ? `<span class="ga-plate-pv" data-no-i18n dir="ltr">${gaPlatePic(pl.p8)}</span>` : ''}
         ${textErr ? `<p class="callout warn" role="status">${esc(textErr)}</p>` : ''}
+        ${psStudio(file, designs, exp)}
         <h5 class="ge-pl-h">${esc(T('Plate design'))} ${riskTag('experimental')}${designName ? ` <span class="ge-pl-c" data-no-i18n>${esc(designName)}</span>` : ''}</h5>
         ${exp ? '' : `<p class="ge-fine">${esc(T('Turn on Experimental at the top of the Garage tab to change plate designs and frames.'))}</p>`}
         ${ds.length ? `<div class="ge-plates"><div class="ge-pl-bar"><label class="st-search ge-pl-q">${ic('search')}<input type="search" data-gb-q value="${esc(B.q)}" placeholder="${esc(T('Search plates'))}" aria-label="${esc(T('Search plates'))}" autocomplete="off"></label>
@@ -17538,6 +17657,9 @@
     const b = e.target.closest?.('[data-gb]'), s = slotOf(S.slot);
     if (!b || !s || !S.garage[s.file]) return;
     const B = GB(), k = b.dataset.gb;
+    if (k === 'ps-filter') { B.ps = b.dataset.ps || ''; B.open = true; gbRefocus(`[data-gb="ps-filter"][data-ps="${CSS.escape(B.ps)}"]`); return; }
+    if (k === 'ps-blank') { if (!gaExpSaved()) return; B.text = ' '.repeat(8); B.done = 0; B.open = true; gbRefocus('[data-gb-text]'); return; }
+    if (k === 'ps-pack') { B.open = true; psPack(s.file, b.dataset.pack); return; }
     if (k === 'design') { B.design = B.design === b.dataset.d ? '' : b.dataset.d; B.done = 0; gbRefocus(`[data-gb="design"][data-d="${CSS.escape(b.dataset.d)}"]`); }
     else if (k === 'nodesign') { B.design = ''; B.done = 0; gbRefocus('[data-gb-q]'); }
     else if (k === 'all' || k === 'none') {
@@ -30068,6 +30190,7 @@
     ['Story hairstyles', [W_EDIT, W_WD, 'Tools & hair'], 'hair hairstyle chapter 2 braid ponytail lucia', {tab: 'wardrobe', wd: 'tools', find: 'Story hairstyles'}],
     ['Fix Lucia’s look after a story hairstyle', [W_EDIT, W_WD, 'Tools & hair'], 'piercings look fix', {tab: 'wardrobe', wd: 'tools', find: 'Fix Lucia’s look after a story hairstyle'}],
     ['Add by item code', [W_EDIT, W_WD, 'Tools & hair'], 'add item code hash id ids 0x internal name paste outfit ids npc hair lookup', {tab: 'wardrobe', wd: 'tools', find: 'Add by item code'}],
+    ['Equipment wheel props', [W_EDIT, W_WD, 'Tools & hair'], 'equipment wheel props weapon wheel props mascot heads novelty heads hats glasses masks wheel', {tab: 'wardrobe', wd: 'tools', find: 'Equipment wheel props'}],
     ['Equip item by hash', [W_EDIT, W_WD, 'Tools & hair'], 'hash code equip 0x', {tab: 'wardrobe', wd: 'tools', find: 'Equip item by hash'}],
     ['Remove owned clothing', [W_EDIT, W_WD, 'Tools & hair'], 'remove clothes take off mission merch', {tab: 'wardrobe', wd: 'tools', find: 'Remove owned clothing'}],
     ['Inventory slots', [W_EDIT, W_WD, 'Tools & hair'], 'inventory slots full maxed out item limit room space count bank rows', {tab: 'wardrobe', wd: 'tools', find: 'Inventory slots'}],
