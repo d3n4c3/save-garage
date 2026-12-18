@@ -4427,6 +4427,12 @@ def slot_items(slot):
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['charLooks'] = None
             out['errors']['charLooks'] = repr(e)[:200]
+        try:                                    # equipment-wheel hats / glasses / masks (wheelprops.py, experimental)
+            import wheelprops
+            out['wheel'] = wheelprops.read(b)
+        except Exception as e:                  # a save this can't read leaves the rest of the section working
+            out['wheel'] = None
+            out.setdefault('errors', {})['wheel'] = repr(e)[:200]
         return out
     return cached(('items', slot['file']), build)
 
@@ -10629,14 +10635,14 @@ class H(BaseHTTPRequestHandler):
             if not slot:
                 return self._send(404, {'error': 'no_slot'})
             try:
-                import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp
+                import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp, weather
                 b = slot_bytes(slot)
                 out = world.read(b)
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
             out['errors'] = {}
             mods = (('player', player), ('levels', levels), ('growth', growth), ('fog', fog), ('radio', radio), ('contacts', phonecontacts),
-                    ('news', newsapp)) + ((('teleport', teleport),) if savedit.TELEPORT else ())
+                    ('news', newsapp), ('weather', weather)) + ((('teleport', teleport),) if savedit.TELEPORT else ())
             for key, mod in mods:   # each on its own: one that can't be read leaves the rest working
                 try:
                     out[key] = mod.read(b)
