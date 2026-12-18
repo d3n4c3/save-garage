@@ -5075,6 +5075,7 @@
           <button class="btn small quiet go" id="ov-bank-go" aria-labelledby="ov-bank-go ov-bank" data-act="tab" data-tab="money">Edit${ic('chevron-right', 1)}</button></footer>
       </article>`;
     return `<div class="overview">${card('lucia', 0, 'Lucia')}${card('jason', 1, 'Jason')}${bankCard}</div>
+      ${w2ArchPanel(s)}
       ${!W ? '<p class="vh" role="status">Reading this save…</p>' : ''}`;
   }
 
@@ -10023,7 +10024,7 @@
     const picked = Object.values(draftOf(s.file).tattoos || {}).filter(p => p.owner === who).length;
     const allBar = `<div class="mm-pe-foot tt-all">${ttAllOffBtn(s.file, who)}
         ${picked ? `<button type="button" class="btn small quiet" data-act="wd-tt-all">${esc(`Undo ${nf.format(picked)} tattoo picks`)}</button>` : ''} ${PM_BADGE}</div>`;
-    return head + intro + how + tools + ttLookNote(s.file, who) + allBar + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
+    return head + intro + how + tools + ttLookNote(s.file, who) + allBar + w2InkStrip(s, who) + `<div id="tt-items">${ttList(s, who)}</div>` + ttOtherList(s, who);
   }
   function onTattoo(el) {
     const s = slotOf(S.slot);
@@ -10169,7 +10170,7 @@
     const story = who === 'lucia' && draftOf(s.file).storyHair?.lucia?.style ? `<p class="note">${esc('A story hairstyle is picked under Tools & hair. Picking a hairstyle or hair colour here replaces that pick.')}</p>` : '';
     // 1.60.0 (piercings): more of the shop's face piercings than a player buys can come on her face with a hair change
     const pierce = who === 'lucia' ? clPierceHtml(c) : '';
-    return intro + how + head + beardFix + several + pierce + skipped + doubled + story + BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('')
+    return intro + how + w2ShuffleCard(s, who) + head + beardFix + several + pierce + skipped + doubled + story + BB_KINDS[who].map(k => bbSection(s, who, k, R, c, on)).join('')
       + `<p class="note">${esc('After loading the save, check the hair, save in the game, load again, and visit a barber once to check it still works.')}</p>`
       + `<div class="nl-stage">${wdNailsStage(s, who)}</div>`;
   }
@@ -14508,6 +14509,7 @@
       ${ofUnknownNote(c)}
       ${c.leftovers ? `<p class="note of-leftovers">${c.leftovers === 1 ? 'One outfit slot holds a name but no garments: the game emptied it and doesn’t list it.'
         : esc(`${nf.format(c.leftovers)} outfit slots hold a name but no garments: the game emptied them and doesn’t list them.`)} Save Garage counts these as empty and may put an outfit there (not tested on a PS5 yet).</p>` : ''}
+      ${w2ShuffleCard(s, who)}${w2FitsGallery(s)}
       ${viewBar}
       <div class="wd3-view-body">${view === 'story' ? ofStory(s, c) : view === 'slots' ? (slots || `<div class="of-slots"><h4>Your outfit slots</h4>${empty('No outfit slots are in use yet.', 'hanger')}</div>`) : `${readyView}${ofModded(s, c)}`}</div>`;
   }
@@ -17586,6 +17588,7 @@
         ${pl && !pl.error ? `<span class="ga-plate-pv" data-no-i18n dir="ltr">${gaPlatePic(pl.p8)}</span>` : ''}
         ${textErr ? `<p class="callout warn" role="status">${esc(textErr)}</p>` : ''}
         ${psStudio(file, designs, exp)}
+        ${w2FlamePanel(file)}
         <h5 class="ge-pl-h">${esc(T('Plate design'))} ${riskTag('experimental')}${designName ? ` <span class="ge-pl-c" data-no-i18n>${esc(designName)}</span>` : ''}</h5>
         ${exp ? '' : `<p class="ge-fine">${esc(T('Turn on Experimental at the top of the Garage tab to change plate designs and frames.'))}</p>`}
         ${ds.length ? `<div class="ge-plates"><div class="ge-pl-bar"><label class="st-search ge-pl-q">${ic('search')}<input type="search" data-gb-q value="${esc(B.q)}" placeholder="${esc(T('Search plates'))}" aria-label="${esc(T('Search plates'))}" autocomplete="off"></label>
@@ -34086,6 +34089,422 @@
     S.wd.sub = 'editor'; S.tab = 'wardrobe'; S.mainKey = ''; renderMain();
   };
   window.addEventListener('hashchange', openHash);
+
+  // ==== Wave 2 fan-favorite features (catalogues in ui/wave2.js) ==============================================
+  // Ink Theme Packs, Style Shuffle, Matching Mission Fits, Flame Garage Packs and One-Click Archetypes. Each one only
+  // queues edits in the draft the existing controls use (d.tattoos, d.outfits, d.barber, garage mods, money, guns,
+  // missingAmmo, world), so Review / Save edits writes them and nothing reaches the save before that.
+  const W2 = window.SG_WAVE2 || null;
+  const W2S = {inkUndo: null, fitUndo: null, shuffle: {}, flame: {pick: '', undo: null, done: 0}, arch: {undo: null, file: null, busy: false}};
+  const w2Name = who => who === 'jason' ? 'Jason' : 'Lucia';
+  const w2RefreshWd = () => { wdRender(true); renderPending(); renderCounts(); };
+  const w2RefreshAll = () => { S.mainKey = ''; renderMain(); renderPending(); renderCounts(); };
+
+  // ---- 1. Ink Theme Packs (Edit → Wardrobe → Clothing & style → Tattoos)
+  function w2InkStrip(s, who) {
+    if (!W2) return '';
+    const R = S.items[s.file]?.tattoos, byId = ttById(R), exp = wdExp(), cap = R?.seenMost || 17;
+    const worn = ttAfter(s.file, who).worn;
+    const cards = W2.INK_PACKS.map(p => {
+      const ids = p[who] || [], names = ids.map(i => { const o = byId?.get(i); return o ? ttName(o) : i; });
+      const expN = ids.filter(i => byId?.get(i)?.way !== 'game').length;
+      return '<div class="w2-card"><div class="w2-card-info"><strong>' + esc(T(p.name)) + '</strong>'
+        + '<span class="w2-fine" data-no-i18n>' + esc(names.join(', ')) + '</span>'
+        + (expN && !exp ? '<span class="w2-fine">' + esc(T('{0} of these are experimental: only with Experimental options on.').replace('{0}', nf.format(expN))) + '</span>' : '')
+        + '</div><button type="button" class="btn small" data-w2="ink" data-pack="' + esc(p.id) + '" data-who="' + who + '">' + ic('plus') + esc(T('Add pack')) + '</button></div>';
+    }).join('');
+    const u = W2S.inkUndo && W2S.inkUndo.file === s.file && W2S.inkUndo.who === who
+      ? '<button type="button" class="btn small quiet" data-w2="ink-undo">' + ic('restore') + esc(T('Undo pack')) + '</button>' : '';
+    return '<div class="w2-panel w2-ink"><div class="w2-head"><strong>' + esc(T('Ink Theme Packs')) + '</strong> ' + riskTag('experimental') + ' ' + u + '</div>'
+      + '<p class="w2-fine">' + esc(T('One click adds a themed set of {0}’s parlour tattoos to your unsaved edits, the same picks as the switches below. {1} wears {2} now; no save the game wrote holds more than {3}.').replace('{0}', w2Name(who)).replace('{1}', w2Name(who)).replace('{2}', nf.format(worn)).replace('{3}', nf.format(cap))) + '</p>'
+      + '<div class="w2-grid">' + cards + '</div></div>';
+  }
+  function w2InkApply(file, who, packId) {
+    const pack = W2?.INK_PACKS.find(p => p.id === packId), R = S.items[file]?.tattoos, c = R?.characters?.[who];
+    if (!pack || !c || c.problem) return;
+    const d = draftOf(file), byId = ttById(R), exp = wdExp(), cap = R.seenMost || 17;
+    const before = JSON.parse(JSON.stringify(d.tattoos || {}));
+    let added = 0, already = 0, needExp = 0, over = 0, worn = ttAfter(file, who).worn;
+    for (const id of pack[who] || []) {
+      const o = byId?.get(id);
+      if (!o || o.who !== who) continue;
+      const k = who + ':' + id, {h, p} = ttState(c, d.tattoos || {}, who, id);
+      if (p && ttOp(p) === 'add') { already++; continue; }
+      if (!p && h.owned && h.worn) { already++; continue; }
+      if (o.way !== 'game' && !exp) { needExp++; continue; }
+      if (worn >= cap) { over++; continue; }
+      if (p && ttOp(p) === 'remove' && h.worn) { delete d.tattoos[k]; worn++; added++; continue; }   // staged removal: keep it
+      (d.tattoos ||= {})[k] = {owner: who, item: id, op: 'add'};
+      worn++; added++;
+    }
+    if (d.tattoos && !ttCount(d.tattoos)) delete d.tattoos;
+    W2S.inkUndo = added ? {file, who, before} : null;
+    const bits = [T('{0}: added {1} tattoo(s) to your unsaved edits.').replace('{0}', T(pack.name)).replace('{1}', nf.format(added))];
+    if (already) bits.push(T('{0} already on.').replace('{0}', nf.format(already)));
+    if (needExp) bits.push(T('{0} left out: experimental tattoos need Experimental options on.').replace('{0}', nf.format(needExp)));
+    if (over) bits.push(T('Warning: {0} left out, because that would go past the {1} tattoos the most-tattooed game save holds; past it tattoos may not show.').replace('{0}', nf.format(over)).replace('{1}', nf.format(cap)));
+    toast(bits.join(' '), added ? (over ? '' : 'ok') : '');
+    w2RefreshWd();
+  }
+  function w2InkUndo(file) {
+    const u = W2S.inkUndo;
+    if (!u || u.file !== file) return;
+    const d = draftOf(file);
+    if (Object.keys(u.before).length) d.tattoos = JSON.parse(JSON.stringify(u.before)); else delete d.tattoos;
+    W2S.inkUndo = null;
+    toast(T('Ink pack undone.'), 'ok');
+    w2RefreshWd();
+  }
+
+  // ---- 2. Style Shuffle (Edit → Wardrobe → Saved outfits, and Barber & salon)
+  const w2ShuffleKey = (file, who) => file + '|' + who;
+  const w2Pick = list => list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  function w2ShuffleRoll(file, who) {
+    const c = ofChar(file, who), R = S.items[file]?.barber;
+    const outfits = c && !c.problem ? c.outfits.filter(o => ofCan(c, o) && o.src !== 'modded') : [];
+    const offer = R?.offer?.[who] || {};
+    const roll = {outfit: w2Pick(outfits)?.id || null, style: w2Pick(offer.style || [])?.id || null,
+      colour: w2Pick(offer.colour || [])?.id || null, beard: who === 'jason' ? w2Pick(offer.beard || [])?.id || null : null};
+    W2S.shuffle[w2ShuffleKey(file, who)] = roll;
+    return roll;
+  }
+  function w2OutfitTitle(file, who, id) {
+    const c = ofChar(file, who), o = c?.outfits?.find(x => x.id === id);
+    if (!o) return id || '';
+    const t = o.title || o.name || ('Outfit ' + o.number);
+    return t + (o.variant && typeof OF_VARIANT !== 'undefined' && OF_VARIANT[o.variant] ? ' ' + OF_VARIANT[o.variant] : '');
+  }
+  function w2ShuffleCard(s, who) {
+    if (!W2) return '';
+    const roll = W2S.shuffle[w2ShuffleKey(s.file, who)], R = S.items[s.file]?.barber;
+    const nm = (kind, id) => id ? (bbOffer(R, who, kind, id)?.name || id) : T('none');
+    const row = (label, val) => '<div><dt>' + esc(T(label)) + '</dt><dd data-no-i18n>' + esc(val) + '</dd></div>';
+    const rows = !roll ? '' : '<dl class="w2-roll">'
+      + row('Outfit', roll.outfit ? w2OutfitTitle(s.file, who, roll.outfit) : T('No outfit left to add'))
+      + row('Hairstyle', nm('style', roll.style)) + row('Hair colour', nm('colour', roll.colour))
+      + (who === 'jason' ? row('Beard', nm('beard', roll.beard)) : '') + '</dl>';
+    const acts = !roll
+      ? '<button type="button" class="btn small" data-w2="shuffle-roll" data-who="' + who + '">' + esc(T('Surprise me')) + '</button>'
+      : '<button type="button" class="btn small quiet" data-w2="shuffle-roll" data-who="' + who + '">' + esc(T('Re-roll')) + '</button>'
+        + '<button type="button" class="btn small" data-w2="shuffle-apply" data-who="' + who + '">' + ic('check') + esc(T('Apply to unsaved edits')) + '</button>';
+    return '<div class="w2-panel w2-shuffle"><div class="w2-head"><strong>' + esc(T('Style Shuffle (Surprise me)')) + '</strong> ' + riskTag('experimental') + '</div>'
+      + '<p class="w2-fine">' + esc(T('Rolls a random outfit, hairstyle and hair colour for {0}{1} from the game’s own lists. Nothing changes until you press Apply to unsaved edits.').replace('{0}', w2Name(who)).replace('{1}', who === 'jason' ? T(', and a beard,') : '')) + '</p>'
+      + rows + '<div class="w2-acts">' + acts + '</div>'
+      + (wdExp() ? '' : '<p class="w2-fine">' + esc(T(WD_EXP_GO)) + '</p>') + '</div>';
+  }
+  function w2ShuffleApply(file, who) {
+    const roll = W2S.shuffle[w2ShuffleKey(file, who)];
+    if (!roll) return;
+    const done = [], notes = [];
+    if (roll.outfit) {
+      const c = ofChar(file, who), o = c?.outfits?.find(x => x.id === roll.outfit);
+      if (ofPicks(file, who).includes(roll.outfit)) notes.push(T('The outfit is already picked.'));
+      else if (!o || !ofCan(c, o)) notes.push(T('The outfit can’t be added now: re-roll.'));
+      else if (!ofLeft(file, who)) notes.push(T('No free outfit slots: empty or replace one in Your outfit slots.'));
+      else { ofSetDraft(file, who, [...ofPicks(file, who), roll.outfit], ofClears(file, who), ofPlaces(file, who)); done.push(T('outfit')); }
+    }
+    const hair = [['style', roll.style], ['colour', roll.colour], ...(who === 'jason' ? [['beard', roll.beard]] : [])].filter(([, id]) => id);
+    if (hair.length) {
+      if (!wdExp()) notes.push(T('Hair and beard left out.') + ' ' + T(WD_EXP_GO));
+      else for (const [kind, id] of hair) { bbSetPick(file, who, kind, id); done.push(T(BB_HEAD[kind])); }
+    }
+    toast((done.length ? T('Style Shuffle: {0} added to your unsaved edits.').replace('{0}', done.join(', ')) : T('Style Shuffle: nothing added.')) + (notes.length ? ' ' + notes.join(' ') : ''), done.length ? 'ok' : '');
+    w2RefreshWd();
+  }
+
+  // ---- 3. Matching Mission Fits (Edit → Wardrobe → Saved outfits)
+  function w2FitsGallery(s) {
+    if (!W2 || !ofData(s.file)) return '';
+    const rows = W2.MISSION_FITS.map(f => {
+      const state = who => {
+        const c = ofChar(s.file, who), o = c?.outfits?.find(x => x.id === f[who]);
+        if (!c || c.problem || !o) return T('not offered');
+        if (ofPicks(s.file, who).includes(o.id)) return T('picked');
+        if (ofHas(c, o)) return T('in this save');
+        if (!ofCan(c, o)) return T('can’t be added');
+        return ofLeft(s.file, who) ? T('free slot') : T('no free slot');
+      };
+      return '<li class="w2-fit"><span class="w2-fit-name" data-no-i18n>' + esc(f.name) + '</span>'
+        + '<span class="w2-fine">' + esc('Lucia: ' + state('lucia') + ' · Jason: ' + state('jason')) + '</span>'
+        + '<button type="button" class="btn small" data-w2="fit" data-name="' + esc(f.name) + '">' + ic('plus') + esc(T('Add both')) + '</button></li>';
+    }).join('');
+    const u = W2S.fitUndo && W2S.fitUndo.file === s.file
+      ? '<button type="button" class="btn small quiet" data-w2="fit-undo">' + ic('restore') + esc(T('Undo matching fit')) + '</button>' : '';
+    return '<details class="w2-panel w2-fits"><summary><strong>' + esc(T('Matching Mission Fits')) + '</strong> <span class="w2-fine">' + esc(T('{0} missions with an outfit for both').replace('{0}', nf.format(W2.MISSION_FITS.length))) + '</span></summary>'
+      + '<p class="w2-fine">' + esc(T('One click puts the Lucia outfit into a free Lucia outfit slot and the Jason outfit into a free Jason outfit slot, as Saved outfits picks. Nothing is written until you save.')) + '</p>' + u
+      + '<ul class="w2-fit-list">' + rows + '</ul></details>';
+  }
+  function w2FitApply(file, name) {
+    const f = W2?.MISSION_FITS.find(x => x.name === name);
+    if (!f) return;
+    const before = JSON.parse(JSON.stringify(draftOf(file).outfits || {}));
+    const done = [], notes = [];
+    for (const who of ['lucia', 'jason']) {
+      const c = ofChar(file, who), o = c?.outfits?.find(x => x.id === f[who]);
+      if (!c || c.problem || !o) { notes.push(T('{0}: this outfit isn’t offered.').replace('{0}', w2Name(who))); continue; }
+      if (ofPicks(file, who).includes(o.id)) { notes.push(T('{0}: already picked.').replace('{0}', w2Name(who))); continue; }
+      if (ofHas(c, o)) { notes.push(T('{0}: already in this save.').replace('{0}', w2Name(who))); continue; }
+      if (!ofCan(c, o)) { notes.push(T('{0}: this outfit can’t be added.').replace('{0}', w2Name(who))); continue; }
+      if (!ofLeft(file, who)) { notes.push(T('{0}: no free outfit slot. Empty or replace one in Your outfit slots.').replace('{0}', w2Name(who))); continue; }
+      ofSetDraft(file, who, [...ofPicks(file, who), o.id], ofClears(file, who), ofPlaces(file, who));
+      done.push(w2Name(who));
+    }
+    if (done.length) W2S.fitUndo = {file, before};
+    toast(T('{0}: {1}.').replace('{0}', f.name).replace('{1}', done.length ? T('added for {0} to your unsaved edits').replace('{0}', done.join(' and ')) : T('nothing added')) + (notes.length ? ' ' + notes.join(' ') : ''), done.length ? 'ok' : '');
+    w2RefreshWd();
+  }
+  function w2FitUndo(file) {
+    const u = W2S.fitUndo;
+    if (!u || u.file !== file) return;
+    const d = draftOf(file);
+    if (Object.keys(u.before).length) d.outfits = JSON.parse(JSON.stringify(u.before)); else delete d.outfits;
+    W2S.fitUndo = null;
+    toast(T('Matching fit undone.'), 'ok');
+    w2RefreshWd();
+  }
+
+  // ---- 4. Flame Garage Packs (Edit → Garage → Change plates on many cars), experimental Mod shop writes
+  const W2_FLAME_NOTE = 'Experimental: exhaust flames are Mod shop parts, written the way the Mod shop writes them. Mod shop writes haven’t been tested on a PS5 yet, so keep a backup of your save.';
+  function w2FlamePanel(file) {
+    if (!W2) return '';
+    const F = W2S.flame, exp = gaExpOn(file);
+    const pill = (pick, label) => '<button type="button" class="btn small' + (F.pick === pick ? '' : ' quiet') + '" data-w2="flame-pick" data-pick="' + esc(pick) + '" aria-pressed="' + (F.pick === pick) + '"' + (exp ? '' : ' disabled') + '>' + label + '</button>';
+    const colors = W2.FLAME_COLORS.map(c => pill('c:' + c.id, '<span data-no-i18n>' + esc(c.name) + '</span>')).join('');
+    const licks = W2.FLAME_LICK.map(c => pill('l:' + c.id, '<span data-no-i18n>' + esc(c.name) + '</span>')).join('');
+    const packs = W2.FLAME_PACKS.map(p => pill('p:' + p.id, esc(T(p.name)))).join('');
+    return '<div class="w2-panel w2-flame"><div class="w2-head"><strong>' + esc(T('Flame Garage Packs')) + '</strong> ' + riskTag('experimental') + '</div>'
+      + '<p class="w2-fine">' + esc(T(W2_FLAME_NOTE)) + '</p>'
+      + (exp ? '' : '<p class="w2-fine">' + esc(T('Turn on Experimental at the top of the Garage tab to use it.')) + '</p>')
+      + '<div class="w2-row"><span class="w2-fine">' + esc(T('Exhaust flame')) + '</span><div class="w2-pills">' + colors + '</div></div>'
+      + '<div class="w2-row"><span class="w2-fine">' + esc(T('Flame Lick livery (a livery, only on cars that offer it)')) + '</span><div class="w2-pills">' + licks + '</div></div>'
+      + '<div class="w2-row"><span class="w2-fine">' + esc(T('Themed packs (cycle across the cars)')) + '</span><div class="w2-pills">' + packs + '</div></div>'
+      + '<div class="w2-acts"><button type="button" class="btn small" data-w2="flame-apply"' + (exp && F.pick ? '' : ' disabled') + '>' + ic('check') + esc(T('Apply to the ticked cars below')) + '</button>'
+      + (F.undo ? '<button type="button" class="btn small quiet" data-w2="flame-undo">' + ic('restore') + esc(T('Undo')) + '</button>' : '')
+      + (F.done ? '<span class="w2-fine" role="status">' + esc(T('Changed on {0} car(s). Not saved yet.').replace('{0}', nf.format(F.done))) + '</span>' : '') + '</div>'
+      + '<p class="w2-fine">' + esc(T('Uses the same ticked cars and Undo idea as the plate tool. Cars without exhaust flames, or whose parts can’t be changed, are skipped. Nothing is written until you save.')) + '</p></div>';
+  }
+  // what a pick does to one car: {slot: part | [parts cycling]} it would set, or null when the car can't take any of it
+  function w2FlamePlan(file, c, pick) {
+    if (c.a || !c.v.key || !c.v.modEdit) return null;
+    const slots = geSlots(file, c.v.model);
+    if (!slots) return null;
+    const opts = slot => slots.find(x => x.slot === slot)?.options || [];
+    const [kind, id] = pick.split(':');
+    const set = {};
+    if (kind === 'c') { if (opts('exhaust_vfx').includes(id)) set.exhaust_vfx = id; }
+    else if (kind === 'l') { if (opts('livery').includes(id)) set.livery = id; }
+    else if (kind === 'p') {
+      const p = W2.FLAME_PACKS.find(x => x.id === id);
+      if (!p) return null;
+      const ex = opts('exhaust_vfx'), ok = p.colors.filter(x => ex.includes(x));
+      if (ok.length) set.exhaust_vfx = ok;
+      const lv = opts('livery'), lok = (p.livery || []).filter(x => lv.includes(x));
+      if (lok.length) set.livery = lok;
+    }
+    return Object.keys(set).length ? set : null;
+  }
+  function w2FlameApply(file) {
+    const F = W2S.flame, B = GB();
+    if (!F.pick) return;
+    if (!gaExpOn(file)) { toast(T('Turn on Experimental at the top of the Garage tab first.')); return; }
+    const cars = gbCars(file, true).filter(c => (!B.cls || c.cls === B.cls) && !B.off[c.key]);
+    if (!cars.length) { toast(T('Tick at least one car first.')); return; }
+    const plans = cars.map(c => ({c, set: w2FlamePlan(file, c, F.pick)})).filter(x => x.set);
+    if (!plans.length) { toast(T('None of the ticked cars can take this flame or livery.')); return; }
+    if (!confirm(T('Flame Garage Packs: change {0} of {1} ticked car(s)?').replace('{0}', nf.format(plans.length)).replace('{1}', nf.format(cars.length)) + '\n\n' + T(W2_FLAME_NOTE) + '\n' + T('Nothing is written until you save, and Undo puts the parts back.'))) return;
+    const g = gaDraft(file), undo = {};
+    let i = 0;
+    for (const {c, set} of plans) {
+      const key = c.v.key;
+      undo[key] = g.mods[key] ? {...g.mods[key]} : null;
+      const cur = {...(g.mods[key] || {})};
+      for (const [slot, w] of Object.entries(set)) {
+        const part = Array.isArray(w) ? w[i % w.length] : w;
+        if (part === (c.v.mods?.slots?.[slot]?.part ?? null)) delete cur[slot]; else cur[slot] = part;   // as gbApply: the record's own part is no change
+      }
+      if (Object.keys(cur).length) g.mods[key] = cur; else delete g.mods[key];
+      i++;
+    }
+    F.undo = undo; F.done = plans.length;
+    gaTidy(file); gaRender(); renderPending(); renderCounts();
+    toast(T('Flame Garage Packs: changed {0} car(s), skipped {1}. Not saved yet.').replace('{0}', nf.format(plans.length)).replace('{1}', nf.format(cars.length - plans.length)), 'ok');
+  }
+  function w2FlameUndo(file) {
+    const F = W2S.flame, g = gaDraft(file);
+    if (!F.undo) return;
+    for (const [k, x] of Object.entries(F.undo)) { if (x) g.mods[k] = x; else delete g.mods[k]; }
+    F.undo = null; F.done = 0;
+    gaTidy(file); gaRender(); renderPending(); renderCounts();
+  }
+
+  // ---- 5. One-Click Archetypes (Edit → Overview)
+  const W2_WEATHER = {'8e581280': 'Clouds', '2414fbc6': 'Clear', 'e082bea7': 'Extra sunny', '44edb314': 'Thunder'};
+  const w2Time = t => String(t.hour).padStart(2, '0') + ':' + String(t.minute).padStart(2, '0');
+  function w2ArchPreview(a) {
+    const out = [];
+    if (a.bank === 'max') out.push(T('Bank account: set to its safe maximum'));
+    else if (a.bank) out.push(T('Bank account: set to 0 (or its safe maximum, if lower)').replace('{0}', nf.format(a.bank)));
+    if (a.guns === 'all') out.push(T('Guns: every gun for Lucia and Jason (experimental guns only with Experimental on in Guns), plus every finish and part'));
+    else if (a.guns === 'verified') out.push(T('Guns: every gun the game is known to give, for Lucia and Jason'));
+    if (a.ammo) out.push(T('Ammo: add every missing standard ammo type at a full load'));
+    if (a.weather) out.push(T('Cinematic weather on load: {0}').replace('{0}', T(W2_WEATHER[a.weather] || a.weather)));
+    if (a.time) out.push(T('In-game clock: {0}').replace('{0}', w2Time(a.time)));
+    if (a.outfits) out.push(T('Saved outfits: {0} for Lucia and Jason, each into a free slot').replace('{0}', a.outfitName));
+    if (a.plates === 'vice') out.push(T('Plates: Vice / Classic plate designs across your cars (needs Experimental in Garage)'));
+    if (a.plates === 'blank') out.push(T('Plates: blank plate text on your cars (needs Experimental in Garage)'));
+    if (a.fleet) out.push(T('Fleet: ScooterBrothers {0} pack into free phone-list slots (needs Experimental in Garage)').replace('{0}', a.fleet === 'harbor' ? T('Harbor / Boats') : T('Military')));
+    return out;
+  }
+  function w2ArchPanel(s) {
+    if (!W2) return '';
+    const cards = W2.ARCHETYPES.map(a => '<div class="w2-card w2-arch"><div class="w2-card-info"><strong>' + esc(T(a.name)) + '</strong><span class="w2-fine">' + esc(T(a.tagline)) + '</span>'
+      + '<ul class="w2-prev">' + w2ArchPreview(a).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>'
+      + '<button type="button" class="btn small" data-w2="arch" data-id="' + esc(a.id) + '"' + (W2S.arch.busy ? ' disabled' : '') + '>' + esc(T('Queue this bundle')) + '</button></div>').join('');
+    const u = W2S.arch.undo && W2S.arch.file === s.file
+      ? '<button type="button" class="btn small quiet" data-w2="arch-undo">' + ic('restore') + esc(T('Undo bundle')) + '</button>' : '';
+    return '<section class="w2-panel w2-archs" aria-labelledby="w2-arch-h"><div class="w2-head"><strong id="w2-arch-h">' + esc(T('One-Click Archetypes')) + '</strong> ' + riskTag('experimental') + ' ' + u + '</div>'
+      + '<p class="w2-fine">' + esc(T('Whole-save starter bundles. Each one only queues edits the app already supports, into your unsaved edits: check them in Review / Save edits before writing anything. Undo bundle puts your edits back as they were.')) + '</p>'
+      + '<div class="w2-grid">' + cards + '</div></section>';
+  }
+  async function w2ArchLoad(file) {
+    if (!S.world[file]) { try { S.world[file] = await api('/api/world?file=' + encodeURIComponent(file)); } catch (e) { S.world[file] = {failed: e.code || 'request_failed'}; } }
+    if (!S.items[file]) { try { S.items[file] = await itemsGet(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; } }
+    if (!S.garage[file]) { try { S.garage[file] = await api('/api/garage?file=' + encodeURIComponent(file)); } catch (e) { S.garage[file] = {failed: e.code || 'request_failed'}; } }
+    if (!S.detail[file]) { try { S.detail[file] = await api('/api/slot?file=' + encodeURIComponent(file)); } catch (e) { S.detail[file] = {failed: e.code || 'request_failed', featured: [], ammo: []}; } }
+  }
+  async function w2ArchApply(file, id) {
+    const a = W2?.ARCHETYPES.find(x => x.id === id), s = slotOf(file);
+    if (!a || !s || W2S.arch.busy) return;
+    W2S.arch.busy = true;
+    try { await w2ArchLoad(file); } finally { W2S.arch.busy = false; }
+    if (S.slot !== file) return;
+    if (!confirm(T('{0}: queue these edits?').replace('{0}', T(a.name)) + '\n\n' + w2ArchPreview(a).map(x => '• ' + x).join('\n') + '\n\n' + T('They go into your unsaved edits only. Review them in Review / Save edits before saving.'))) return;
+    const before = JSON.parse(JSON.stringify(draftOf(file)));
+    const d = draftOf(file), done = [], skipped = [];
+    // money: the bank, as the Money tab's Max / amount box does
+    if (a.bank) {
+      const bank = (s.items || []).find(x => x.kind === 'bank');
+      if (bank && bank.max > 0) {
+        const key = bank.inv + ':' + bank.idx, to = a.bank === 'max' ? bank.max : Math.min(a.bank, bank.max);
+        if (to !== bank.value) { d.money[key] = {inv: bank.inv, idx: bank.idx, value: bank.value, newValue: to, label: d.money[key]?.label || 'Bank account'}; done.push(T('bank 0').replace('{0}', nf.format(to))); }
+        else done.push(T('bank already 0').replace('{0}', nf.format(to)));
+      } else skipped.push(T('bank (no bank account in this save)'));
+    }
+    // guns: as Guns → Everything / Pick all
+    if (a.guns) {
+      const chars = S.detail[file]?.guns?.characters || [];
+      let n = 0;
+      for (const c of chars) {
+        if (c.problem) continue;
+        const pend = sbPend(file, c.key);
+        const ver = (c.offered || []).filter(g => !pend.has(g.id)).map(g => g.id);
+        setGunPick(d, 'verified', c.key, ver); n += ver.length;
+        if (a.guns === 'all' && gunsExpOn(file)) { const ex = (c.experimental || []).filter(g => !pend.has(g.id)).map(g => g.id); setGunPick(d, 'experimental', c.key, ex); n += ex.length; }
+      }
+      if (a.guns === 'all') for (const k of ['variants', 'mods']) setArmory(d, k, true);
+      gvPrune(file);
+      if (chars.length) done.push(T('{0} gun pick(s)').replace('{0}', nf.format(n))); else skipped.push(T('guns'));
+    }
+    // ammo: as Add all missing
+    if (a.ammo) {
+      const M = S.detail[file]?.missingAmmo;
+      let n = 0;
+      d.missingAmmo ||= {};
+      for (const c of M?.characters || []) {
+        if (c.problem) continue;
+        let room = Math.max(0, (c.itemsFree ?? 0) - consRows(s.file, c.key));
+        const ids = c.missing.filter(x => !x.nonLethal && room-- > 0).map(x => x.id);
+        const all = [...new Set([...(d.missingAmmo[c.key] || []), ...ids])];
+        if (all.length) d.missingAmmo[c.key] = all; else delete d.missingAmmo[c.key];
+        n += ids.length;
+      }
+      done.push(T('{0} missing ammo type(s)').replace('{0}', nf.format(n)));
+    }
+    // weather and clock: as World → Cinematic weather / In-game clock
+    const W = S.world[file];
+    if (a.weather) {
+      if (W && !W.failed && W.weather && (W.weather.types || []).some(t => t.id === a.weather)) { d.world.weather = {experimental: true, type: a.weather}; done.push(T('weather')); }
+      else skipped.push(T('weather'));
+    }
+    if (a.time) {
+      const c = W && !W.failed ? W.clock : null;
+      if (c) {
+        delete d.world.advanceHours; delete d.world.advanceDays; delete d.world.shiftTimers;
+        if (a.time.hour === c.hour && a.time.minute === c.minute) delete d.world.time; else d.world.time = {hour: a.time.hour, minute: a.time.minute};
+        done.push(T('clock {0}').replace('{0}', w2Time(a.time)));
+      } else skipped.push(T('clock'));
+    }
+    // outfits: as Saved outfits → Add to a free slot
+    if (a.outfits && ofData(file)) {
+      for (const who of ['lucia', 'jason']) {
+        const oid = a.outfits[who], c = ofChar(file, who), o = c?.outfits?.find(x => x.id === oid);
+        if (o && !ofPicks(file, who).includes(oid) && ofCan(c, o) && ofLeft(file, who)) { ofSetDraft(file, who, [...ofPicks(file, who), oid], ofClears(file, who), ofPlaces(file, who)); done.push(T('{0} outfit').replace('{0}', w2Name(who))); }
+        else skipped.push(T('{0} outfit').replace('{0}', w2Name(who)));
+      }
+    }
+    // plates: as Plate Studio packs, on every car of the save
+    if (a.plates && S.garage[file] && !S.garage[file].failed) {
+      if (!gaExpOn(file)) skipped.push(T('plates (Experimental off in Garage)'));
+      else {
+        const designs = gbDesigns(file), B = {text: '', design: '', frame: ''};
+        const pool = a.plates === 'vice' ? ['0f1064c2', 'f68e33be', '0c5c5f5a'].filter(x => designs[x]) : [];
+        let n = 0, i = 0;
+        for (const c of gbCars(file, false)) {
+          let p;
+          if (a.plates === 'blank') p = gbPlan(file, c.v, {...B, text: ' '.repeat(8)}, designs, null);
+          else {
+            let pick = '';
+            for (let k = 0; k < pool.length && !pick; k++) { const dd = pool[(i + k) % pool.length]; if (gbPlan(file, c.v, {...B, design: dd}, designs, null).design) pick = dd; }
+            if (!pick) continue;
+            i = (pool.indexOf(pick) + 1) % pool.length;
+            p = gbPlan(file, c.v, {...B, design: pick}, designs, null);
+          }
+          if (!p.text && !p.design) continue;
+          gbApplyOne(file, c, p); n++;
+        }
+        gaTidy(file);
+        done.push(T('plates on {0} car(s)').replace('{0}', nf.format(n)));
+      }
+    }
+    // fleet: as ScooterBrothers Fleet Packs
+    if (a.fleet && S.garage[file] && !S.garage[file].failed) {
+      const r = gaAddFleetPack(file, a.fleet);
+      if (r?.error === 'exp') skipped.push(T('fleet pack (Experimental off in Garage)'));
+      else if (r?.error) skipped.push(T('fleet pack'));
+      else done.push(T('{0} fleet vehicle(s)').replace('{0}', nf.format(r.added)));
+    }
+    W2S.arch.undo = before; W2S.arch.file = file;
+    toast(T('{0}: queued {1}.').replace('{0}', T(a.name)).replace('{1}', done.join(', ') || T('nothing')) + (skipped.length ? ' ' + T('Skipped: {0}.').replace('{0}', skipped.join(', ')) : '') + ' ' + T('Review in Review / Save edits.'), 'ok');
+    w2RefreshAll();
+  }
+  function w2ArchUndo(file) {
+    const u = W2S.arch;
+    if (!u.undo || u.file !== file) return;
+    S.drafts[file] = JSON.parse(JSON.stringify(u.undo));
+    u.undo = null; u.file = null;
+    try { gaTidy(file); } catch { /* garage not loaded */ }
+    toast(T('Bundle undone: your edits are as they were before.'), 'ok');
+    w2RefreshAll();
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-w2]'), s = slotOf(S.slot);
+    if (!b || !s) return;
+    const k = b.dataset.w2;
+    if (k === 'ink') w2InkApply(s.file, b.dataset.who, b.dataset.pack);
+    else if (k === 'ink-undo') w2InkUndo(s.file);
+    else if (k === 'shuffle-roll') { w2ShuffleRoll(s.file, b.dataset.who); wdRender(true); }
+    else if (k === 'shuffle-apply') w2ShuffleApply(s.file, b.dataset.who);
+    else if (k === 'fit') w2FitApply(s.file, b.dataset.name);
+    else if (k === 'fit-undo') w2FitUndo(s.file);
+    else if (k === 'flame-pick') { W2S.flame.pick = W2S.flame.pick === b.dataset.pick ? '' : b.dataset.pick; W2S.flame.done = 0; GB().open = true; gaRender(); }
+    else if (k === 'flame-apply') { GB().open = true; w2FlameApply(s.file); }
+    else if (k === 'flame-undo') { GB().open = true; w2FlameUndo(s.file); }
+    else if (k === 'arch') w2ArchApply(s.file, b.dataset.id);
+    else if (k === 'arch-undo') w2ArchUndo(s.file);
+  });
+  // ==== end Wave 2 ============================================================================================
+
   stLookCss();                                   // EXPCODES' FORK: the studio look kept in this browser
   takeCarry();                                   // after a reload for a new version: the edits, save, tab and PS5 it had
   api('/api/network', {}).catch(() => {});
