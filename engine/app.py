@@ -19,6 +19,7 @@ import stdfds
 import sendtool
 import privports
 import models3d
+import assetcache
 import pagecheck
 import assetgrant
 import keepawake
@@ -55,7 +56,7 @@ elif os.name == 'nt':
     GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
-VERSION = '1.65.0'
+VERSION = '1.66.0'
 # the 3D models' grant (engine/assetgrant.py, 1.57.0): asked of savegarage.dev's relay when the page first wants them
 ASSET_GRANTS = assetgrant.Grants(version=VERSION)
 # The ports the PS5's Data Transfer is offered when it pairs and when a save is sent back: TCP 1004 (control), TCP 1005
@@ -681,6 +682,25 @@ OFFDEVICE_SERVICES = ("Save Garage's backup service", relayworker_pool_service()
 
 def offdevice_service(name):
     return bool(name) and name in OFFDEVICE_SERVICES
+
+
+def crypt_service_key(service, by):
+    """The crypt service handling the save now, as a stable key for the page (state.job.crypto[key].at). The pipeline
+    rail maps it to a label and animates the hand-off when it changes: 'garlic' GarlicSaves, 'velocity' the Velocity
+    failover, 'pool' a community console in the Save Garage pool, 'backup' Save Garage's own backup service, 'worker'
+    the user's own PS5. For a hedge race ('both'/'bothWorker', GarlicSaves still trying too) it is the fallback that
+    stepped in, which is the hand-off the rail shows; the line beside the rail says GarlicSaves is still trying. The
+    key is derived from the same service/by the job log and state.job.crypto already carry (crypto_kw), so this adds no
+    new routing and makes no new decision."""
+    if service in ('worker', 'bothWorker'):
+        return 'worker'
+    if service in ('backup', 'both'):
+        if by == velocity.VelocityCrypt.SERVICE:
+            return 'velocity'
+        if by and 'pool' in by:
+            return 'pool'
+        return 'backup'
+    return 'garlic'
 
 
 def own_did(what):
@@ -1347,7 +1367,8 @@ def key_line(msg):
     if msg.startswith('Key service: your PS5 answered'):       # the user's own worker gave the keys (1.56.0)
         own_did('keys')
         return
-    if msg.startswith('Key service:') and not msg.startswith('Key service: answered in'):
+    late = re.match(r'Key service: answered in ([0-9.]+) s', msg)        # latekeys: an answer after the PS5's ~30 s is late too
+    if msg.startswith('Key service:') and (not late or float(late.group(1)) > KEY_WAIT):
         with LOCK:
             if JOB.get('kind') == 'upload' and JOB.get('status') == 'running':
                 JOB['keyBusy'] = True
@@ -6212,6 +6233,10 @@ def patch_edits(body):
         if not isinstance(body['garage'], dict):
             raise ValueError('garage must be an object')
         edits['garage'] = body['garage']
+    if body.get('restoreSafehouse'):            # restore Jason's Key Lento house after Chapter 1 (safehouse.py, #499, experimental)
+        if not isinstance(body['restoreSafehouse'], dict):
+            raise ValueError('restoreSafehouse must be an object')
+        edits['restoreSafehouse'] = body['restoreSafehouse']
     if body.get('raw'):
         if not isinstance(body['raw'], list):
             raise ValueError('raw must be a list')
@@ -7102,8 +7127,8 @@ def crypto_kw(key, op, check=None, progress=True, report=None):
         # a community console in the pool and not the maintainer backup (state.job.crypto[key].by). The chain's
         # SERVICE is the member that worked; the own console isn't off-device (it was remapped to 'worker' above).
         by = getattr(fb, 'SERVICE', None) if service in ('backup', 'both') else None
-        entry = {'op': op, 'service': service, 'by': by, 'status': info.get('status'),
-                 'position': info.get('position'), 'eta': info.get('eta')}
+        entry = {'op': op, 'service': service, 'by': by, 'at': crypt_service_key(service, by),
+                 'status': info.get('status'), 'position': info.get('position'), 'eta': info.get('eta')}
         if info.get('back') and service in ('garlic', 'both'):
             entry['back'] = True                # 1.59.1: back at GarlicSaves, the backup service being busy
             if info.get('backWhy') in ('priority', 'workers'):
@@ -7825,6 +7850,42 @@ def job_recover(name, selection_id, data):
         except OSError as exc:
             log('Could not remove an older recovery: %s' % exc)
     stage('ready_to_upload')
+
+
+STASH_SKIP = ('upload', 'uploaded', 'send-ready', 'snapshot-sent')
+
+
+def stash_edits():
+    """Send the originals, keep my edits (keepedits): copy the open download, its edits included, to a new download
+    folder of this PS5 (sessions/<now>, never sent back), so that putting its originals back (POST /api/restore) and
+    sending them loses nothing: the copy is opened later from the downloads list,
+    and sent with its edits. Returns {'id': the copy, as POST /api/open-history takes it}."""
+    with LOCK:
+        if JOB['status'] == 'running' or STATE.get('localEdit'):
+            raise Fail('busy')
+        sess = STATE.get('session')
+        if not sess or not STATE.get('console') or not any(x.get('modified') for x in STATE.get('slots') or []):
+            raise Fail('bad_slot')
+        src = Path(sess)
+        if src.parent.name != 'sessions':          # a recovered copy: its download folder
+            src = source_snapshot(src)
+        root = console_dir() / 'sessions'
+        t = time.time()
+        while True:
+            name = time.strftime('%Y%m%d-%H%M%S', time.localtime(t))
+            if not (root / name).exists():
+                break
+            t += 1
+    dest = root / name
+    try:
+        shutil.copytree(src, dest, ignore=lambda d, names: [n for n in names if Path(d) == src and n in STASH_SKIP])
+        (dest / 'stashed-from.txt').write_text(src.name, 'ascii')
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)   # keepedits: a half-copied folder must never be left for the downloads list to show as a real download
+        raise
+    scans_changed()                             # the downloads list reads the folder again
+    log('Your edits are kept in a copy of this download (%s). Open it from the downloads list to send them later.' % name)
+    return {'id': name}
 
 
 def job_restore(slot_file=None):
@@ -10473,6 +10534,24 @@ class H(BaseHTTPRequestHandler):
             return False
         return not (token and TOKEN) or self._has_token()      # no desktop token set: nothing more to check
 
+    def _models_cache_base(self):
+        """GitHub #606: this server's address for the models kept on this computer, by the host the page was opened at
+        (_local_only has checked it is one of OK_HOSTS)."""
+        host = (self.headers.get('Host') or '').split(':')[0]
+        return 'http://%s:%d%s' % (host, self._port(), assetcache.PREFIX) if host in OK_HOSTS else None
+
+    def _models_cache(self, rel):
+        """GET /assets3d-local/<file> (GitHub #606): a models file from the cache, or fetched into it from
+        savegarage.dev under the current grant. Nothing without the cache on and a valid grant."""
+        grant = ASSET_GRANTS.get() if assetcache.enabled(CFG) and models3d.needs_grant(CFG) else None
+        g = grant.get('grant') if isinstance(grant, dict) else None
+        if not isinstance(g, str) or not models3d.GRANT_RE.match(g):
+            return self._send(404, {'error': 'not_found'})
+        got = assetcache.get(DATA / 'assets3d-cache', rel, '%sg/%s/' % (models3d.DEFAULT_ASSETS, g))
+        if not got:
+            return self._send(404, {'error': 'not_found'})
+        return self._send(200, raw=got[0], ctype=got[1], headers={'Cache-Control': 'private, max-age=86400'})
+
     def _port(self):
         """The port this server listens on (PORT, or the one a test server was given)."""
         try:
@@ -10750,7 +10829,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
         if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are, under the grant (1.57.0)
             grant = ASSET_GRANTS.get(force=parse_qs(url.query).get('renew') == ['1']) if models3d.needs_grant(CFG) else None
-            out = models3d.index(CFG, grant)
+            out = models3d.index(CFG, grant, self._models_cache_base() if assetcache.enabled(CFG) else None)
             if MAP_ART_DIR:                            # dev only: the map art served from this computer (see MAP_ART_DIR)
                 out = dict(out, mapArt='/mapart/')
             return self._send(200, out)
@@ -10946,6 +11025,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=slot_stats(slot))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path.startswith(assetcache.PREFIX):          # GitHub #606: the 3D models kept on this computer, under the grant
+            return self._models_cache(unquote(path[len(assetcache.PREFIX):]))
         if MAP_ART_DIR and path.startswith('/mapart/'):   # dev only (MAP_ART_DIR): a staged map art folder, read only
             f = (MAP_ART_DIR / path[len('/mapart/'):]).resolve()
             if MAP_ART_DIR not in f.parents or not f.is_file() or f.suffix.lower() not in MAP_ART_TYPES:
@@ -11136,6 +11217,8 @@ class H(BaseHTTPRequestHandler):
                                note_key=file_note_key(DATA / 'decrypted-edits' / entry['id'], entry['name']),
                                from_download=read_from_download(DATA / 'decrypted-edits' / entry['id']))
                 return self._send(200, public_state())
+            if path == '/api/stash-edits':             # keepedits: this download's edits kept in a copy, before its originals go back
+                return self._send(200, stash_edits())
             if path == '/api/open-history':
                 name = body.get('session')
                 with LOCK:
