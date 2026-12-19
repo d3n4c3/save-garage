@@ -77,10 +77,14 @@ class PoseMath(unittest.TestCase):
         self.assertEqual(got['files'], {'neutral': 'n', 'gcbreasts+1': 'b'})
 
     def test_wiring(self):
-        for needle in ('b3dLoadPoses(want.who, ctl.signal)', 'B3.viewer.setPose(b3dShape(who))',
-                       'B3.viewer.setPose(b3dShape(want.who), false)', 'romeroej2'):
+        # 1.65.0 ships the pose maths in ui/body-preview.js (bodypreview464-165), which replaced this fork's own
+        # app.js / body3d.js wiring of the same PR #464 maths; the preview now loads the game's poses from there.
+        preview = (UI / 'body-preview.js').read_text('utf-8')
+        for needle in ("import('./body-preview.js'", 'preview.bindControls(v, C, signal'):
             self.assertIn(needle, APP)
-        self.assertNotIn('B3_POSE(b3dRegions(', APP)
+        for needle in ('player.poses', 'poseDelta(rest, neutral', 'export function blendPose'):
+            self.assertIn(needle, preview)
+        self.assertNotIn('b3dLoadPoses(', APP)
 
 
 if __name__ == '__main__':
