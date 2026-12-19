@@ -144,6 +144,12 @@
   // delete step stays, but it now comes only after this notice and only once the engine has checked the original and
   // its backup on this computer (state.backupReady). A tick the first time (SEND_SAFE_KEY); shown, ticked, every time
   // after. Its folder button opens where the open download is kept.
+  // 1.66.0 (Discord, a renewed data-loss surge): players deleted their only console save, then couldn't send the edited
+  // one back while GarlicSaves' free queue was jammed and lost progress. So the delete-step notice now carries a louder,
+  // plain warning: don't delete your only copy unless you're sure you can send back, the free transfer can be busy and
+  // slow right now, keep a backup first, and the pool toggle (Use the Save Garage pool for transfer keys, under Advanced
+  // options on the Sign in step) as the way past the GarlicSaves free queue. Only in the delete path, not when the
+  // experimental replace option is on. Honest, no promises the queue will clear and no times.
   const SEND_SAFE_KEY = 'save-garage-send-safe';
   const folderButton = (id, primary) => `<button class="btn small${primary ? ' primary' : ''}" type="button" data-act="open-folder" data-id="${esc(id || '')}">${ic('folder')}Open the folder</button>`;
   function sendSafeNotice() {
@@ -152,6 +158,9 @@
       <strong>${over ? 'Don’t delete the save on your PS5.' : 'Don’t delete the save on your PS5 until the step below.'}</strong>
       <p>${over ? 'Save Garage writes your edited save over it. Your original and a backup stay on this computer.'
         : 'Your original save and a backup stay on this computer. The PS5 only takes your edited save once its old one is gone, so you delete it right before you send, not earlier. If sending fails, your save is still here and you can send it again.'}</p>
+      ${over ? '' : `<p><strong>Don’t delete your only copy of this save unless you are sure you can send the edited one back.</strong></p>
+      <p>The free transfer through GarlicSaves can be busy and slow right now, so sending back may not be straight away. Keep a backup of your current save first, for example to PS Plus cloud, as well as the original Save Garage keeps on this computer.</p>
+      <p>To avoid waiting on GarlicSaves’ free queue, turn on “Use the Save Garage pool for transfer keys” under Advanced options on the Sign in step. It sends only the pairing handshake to community volunteers’ PS5s, not your save.</p>`}
       ${onThisComputer() ? `<div class="row">${folderButton('open')}</div>` : ''}
       <label class="check"><input type="checkbox" data-act="send-safe" ${S.sendSafe ? 'checked' : ''}><span>${over ? 'I understand. My original and a backup stay on this computer.'
         : 'I understand. I delete the save on my PS5 only at the step below, right before I send.'}</span></label></div>`;
@@ -407,6 +416,8 @@
     // GIVING A SAFEHOUSE OUT OF STORY ORDER (garage.py, #544)
     save_give_breaks_story: 'A story safehouse, a garage the game never sells or the not-in-game Ocean Beach garage can’t be part of a blanket give: giving one out of order can break the map and the Y Hotel valet. Tick it on its own under Experimental, with its warning, if you really need it.',
     save_safehouse_kept: 'The Y Hotel is kept so its valet (car service) can work. The recovery never removes it.',
+    // RESTORE JASON'S KEY LENTO HOUSE (safehouse.py, GitHub #499, experimental)
+    save_safehouse_not_restorable: 'This save can’t have Jason’s Key Lento house restored: it has no property storage, or no estate entry for the house, so it isn’t a story save Save Garage can restore it in.',
     save_garage_has_cars: 'A car belongs to that garage. Move it to another garage in the game first, then download the save again.',
     save_not_given_by_save_garage: 'That garage stays: the save doesn’t show that Save Garage gave it, so it may have been bought in the game.',
     save_unknown_model: 'A vehicle in the edit isn’t one Save Garage knows. Reload the page and try again.',
@@ -762,6 +773,21 @@
     'enc-export': 'edit'};
   // a sign-in link GarlicSaves gave (the server only passes on http and https addresses; checked again here)
   const webLink = v => typeof v === 'string' && /^https?:\/\/[!-~]+$/i.test(v) ? v : null;
+  // qr (GitHub #608): an address meant for another device as a QR code (ui/qr.js), with a line under it; '' without
+  const qrOf = (url, label, note) => {
+    const svg = window.SGQR && url ? window.SGQR.svg(url, T(label)) : '';
+    return svg ? `<div class="qr-box">${svg}<p class="note">${note}</p></div>` : '';
+  };
+  // the editor's own address, in the footer, when the page is open at a home-network address (main.py --host)
+  const PRIVATE_V4 = /^(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/;
+  function lanQr() {
+    const box = $('#foot-qr');
+    if (!box || !PRIVATE_V4.test(location.hostname)) return;
+    const url = location.origin + '/', body = qrOf(url, 'QR code of this address', 'Scan it with a phone or tablet on the same network.');
+    if (!body) return;
+    box.querySelector('.foot-qr-body').innerHTML = body + `<code dir="ltr" data-no-i18n>${esc(url)}</code>`;
+    box.hidden = false;
+  }
 
   // ================================================================ problem cards (1.53.0)
   // Every error the page shows is one "problem card" (styles.css, the pb- block at the end): a red (something failed) or
@@ -2740,6 +2766,7 @@
     gn3dMount();                                 // Weapon parts' gun in 3D, the same way
     b3dMount();                                  // Body sliders' approximate 3D preview (GitHub #465), the same way
     nw3Mount();                                  // the new Wardrobe (preview), moved into this drawing (or closed)
+    ocatMount();                                 // the classic Outfit editor's NPC clothes catalogue, moved in (or let go)
     if (main.querySelector('[data-gp3d-host]')) gpMount(); else if (GP.viewer || S.ga.pol.want) gpClose();   // the Police section's 3D preview
     if (main.querySelector('[data-ge3d-host]')) geMount(); else if (GE.viewer || S.ga.ge.want) geClose();   // the 3D garage editor
     // the long texts shortened (More help) and the warnings folded now, not a frame later: the page has its final height
@@ -3534,8 +3561,10 @@
     if (got.error) { P.busy = null; P.error = got.error; platRedraw(); platFocus(`[data-plat-out="${where}"] .pb-card`); return; }
     platBaseFile(where, got.zip, got.name);
   }
-  // a save of the PS5 download, to play on an Xbox, VIctory or Whiplash
-  const downloadOut = () => `<details class="other-save plat-from-ps5" data-keep="platOut" ${S.keep.platOut ? 'open' : ''}><summary>${ic('chevron-down')}Use this save on an Xbox, VIctory or Whiplash</summary>
+  // a save of the PS5 download, to play on an Xbox, VIctory or Whiplash (and, when VODKA is on this PC, VODKA: the save
+  // goes in as an Xbox container, so a PS5 save edited here can be turned into a VODKA/LARP save without leaving this
+  // flow, vodkaexport-166). The summary names VODKA only when it is here, so the destination it adds is not a dead name.
+  const downloadOut = () => `<details class="other-save plat-from-ps5" data-keep="platOut" ${S.keep.platOut ? 'open' : ''}><summary>${ic('chevron-down')}${vodkaHere() ? 'Use this save on an Xbox, VIctory, Whiplash or VODKA' : 'Use this save on an Xbox, VIctory or Whiplash'}</summary>
       <section class="panel local-file plat-panel" aria-labelledby="po-h"><div class="lf-head"><h2 class="h3" id="po-h">Use this save on another platform</h2>${riskTag('platform')}</div>
         <p class="detail">Save Garage writes this save for another platform, as it is saved here. Your PS5 and this download stay as they are.</p>
         <fieldset class="plat-dest"><legend>Where you’ll play it</legend><div class="plat-picks">${[...XBOX_FORMAT, ...vodkaDests()].map(d => destPick('download', d, platState('download').dest)).join('')}</div></fieldset>
@@ -4288,7 +4317,7 @@
           <div class="lbl">Enter this code on GarlicSaves</div>
           <div class="code" data-no-i18n>${esc(s.code)}</div>
           ${link ? `<a class="btn primary" data-signin-open href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open GarlicSaves${ic('external', 1)}</a>
-          <p class="note">To use another device, open this address there: <span class="addr" data-no-i18n>${esc(link)}</span></p>` : ''}
+          <p class="note">To use another device, open this address there: <span class="addr" data-no-i18n>${esc(link)}</span></p>${qrOf(link, 'QR code of the GarlicSaves address', 'Or scan it with your phone’s camera.')}` : ''}
         </div>` : '';
     return `
       <section class="title-card st3-head">${chip}<h1>Sign in to GarlicSaves</h1>
@@ -5523,7 +5552,7 @@
     const extra = x => x.kind === 'bank' && x.foreignBoxes > 0;
     const help = x => ({savings: `Up to $${nf.format(x.max)}.`,
                         pending: `Queued BuckMe deposits (up to $${nf.format(x.max)}), stored in one inventory slot and split into $${nf.format(x.chunkSize || 0)} ledger chunks so each clears automatically as checking space opens up. Tested on a PS5 by NexusRisen: the money showed as pending in BuckMe, and the game paid it into the account.`,
-                        stash: `Cash hidden in your safehouse stash, up to $${nf.format(x.max)} across ${nf.format(x.boxes || 10)} stash spots. Not tested on a PS5 yet.`,
+                        stash: `Cash in your safehouse bed stash, up to $${nf.format(x.max)}. Mailbox and other property cash is left untouched. Not tested on a PS5 yet.`,
                         cash: `Up to $${nf.format(x.max)}, the size of the wallet.`})[x.kind] || '';
     // 1.53.0 (rd3): the switch past the bank's boxes or BuckMe's default cap sits in a fold under its card ("Need more
     // than $2,000,000?"), open while it is on; the switch, its data-stacks and its help are as before
@@ -7270,6 +7299,65 @@
     NW3.root = null; NW3.inst = null;
   }
 
+  // ---- NPC clothes in the classic Outfit editor (npcclothesoe-166): the new Wardrobe's "NPC clothes" catalogue
+  // (ui/wardrobe/browse-other.js) mounted inside the classic Outfit editor's clothes picker, so the editor you know
+  // offers the same worn-by-other-characters catalogue, with the same into-it category drill-down, Lucia/Jason/Both
+  // filter and search. It is the SAME module, not a copy: a small adapter gives it what it reads (the 3D manifest, the
+  // page's own garment thumbnails, a tiny event bus). Trying a piece on emits item:try, which goes through the editor's
+  // own oeAddHash (the Add any item force path, allowUnwritten); this file never writes to a save itself. The
+  // catalogue's root is made once and moved into each drawing (as the 3D view's is), so a re-render keeps the grid's
+  // filters, search and scroll.
+  const OCAT = {root: null, inst: null, run: null, again: false, bus: null};
+  function ocatBus() {
+    if (OCAT.bus) return OCAT.bus;
+    const map = new Map();
+    const bus = {
+      on(name, fn) { if (typeof fn !== 'function') return () => {}; (map.get(name) || map.set(name, new Set()).get(name)).add(fn); return () => map.get(name)?.delete(fn); },
+      emit(name, d) { for (const fn of [...(map.get(name) || [])]) { try { fn(d); } catch (e) { console.error('NPC clothes:', e); } } return 0; }};
+    bus.on('item:try', d => ocatWear(d?.id));
+    bus.on('error', d => console.error('NPC clothes:', d));
+    return (OCAT.bus = bus);
+  }
+  function ocatCtx() {
+    return {
+      bus: ocatBus(), esc, t: T,
+      // a stylesheet of ui/wardrobe/ by file name, added once (the same link the new Wardrobe uses, so neither doubles it)
+      css: name => { if (!/^[a-z0-9-]+\.css$/.test(name) || typeof document === 'undefined') return;
+        if (!document.querySelector(`link[data-wdx-css="${name}"]`)) document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="wardrobe/${name}${m3dVer()}" data-wdx-css="${name}">`); },
+      host: {who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'), models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad()},
+      // the page's own garment thumbnails (w3eThumb, the same the picker draws), as browse-other expects ({url})
+      data: {thumb: (id, who) => { const u = w3eThumb(who, id); return u ? {url: u} : null; }}};
+  }
+  // wear a catalogue piece: the editor's own force path (oeAddHash), onto the outfit slot being edited, for the
+  // character being dressed. The catalogue only shows while an outfit slot is picked, so sel is a real slot here.
+  async function ocatWear(id) {
+    if (!/^[0-9a-f]{8}$/.test(String(id || ''))) return;
+    const s = slotOf(S.slot); if (!s) return;
+    const who = S.wd.who, f = s.file, sel = OE.sel[f]?.[who];
+    if (!sel || sel === 'current') { toast(T('Pick one of your outfits above, then add an NPC piece to it.')); return; }
+    await oeAddHash(s, who, sel, id);
+  }
+  function ocatMount() {
+    const ph = main.querySelector('[data-oe-npc-host]');
+    if (!ph) { ocatClose(); return; }
+    if (!OCAT.root) { OCAT.root = document.createElement('div'); OCAT.root.className = 'w3e-npc-root'; }
+    if (OCAT.root.parentNode !== ph) ph.append(OCAT.root);
+    if (OCAT.inst) { OCAT.inst.refresh?.(); return; }
+    if (OCAT.run) { OCAT.again = true; return; }
+    const root = OCAT.root;
+    OCAT.again = false;
+    OCAT.run = import('./wardrobe/browse-other.js' + m3dVer())
+      .then(m => { if (OCAT.root !== root) return null; const inst = m.create(ocatCtx()); inst.mount(root); return Promise.resolve(inst.activate?.()).then(() => inst); })
+      .then(inst => { if (!inst) return; if (OCAT.root === root) { OCAT.inst = inst; if (OCAT.again) { OCAT.again = false; inst.refresh?.(); } } else inst.dispose?.(); })
+      .catch(e => { console.error('NPC clothes:', e); })
+      .finally(() => { OCAT.run = null; });
+  }
+  function ocatClose() {
+    try { OCAT.inst?.dispose?.(); } catch (e) { console.error('NPC clothes:', e); }
+    OCAT.root?.remove();
+    OCAT.root = null; OCAT.inst = null;
+  }
+
   // ---- The Wardrobe's 3D outfit view (Outfit editor, Saved outfits): Lucia or Jason, from the Save Garage assets,
   // wearing what the preview lists, kept in step with every change (a piece added, removed or swapped, Take off and
   // Keep on). One live view at a time: its element (and WebGL context) moves into whichever preview the page drew last
@@ -7572,7 +7660,7 @@
   // itself after each change, and its findings show on the pieces and above Save edits to this save. With no 3D models (or no
   // WebGL) the same layout shows the outfit's picture and the item catalogue's clothes.
   const W3E = {cat: 'all', sub: 'all', q: '', limit: 36, sheet: false, adv: false, open: new Set(), order: null, top: null, typed: false, layer: null, code: '',
-    fav: false, favBk: false, favText: ''};   // typed: a search was just typed (w3ePicker may go to Everything); fav: only the favourites
+    fav: false, favBk: false, favText: '', npc: false};   // typed: a search was just typed (w3ePicker may go to Everything); fav: only the favourites; npc: the NPC clothes catalogue is open in the picker
   // the picker remembers its category and search for the session (the page loads again after an update, say), and its
   // place in the list while the same list shows (W3E.top: {list, y}, kept as it scrolls)
   const W3E_KEY = 'sg-w3e-picker';
@@ -7919,8 +8007,8 @@
   const w3eThumb = (who, id) => tb3Src(S.models3d?.manifest?.thumbs?.[who]?.has(id) ? new URL(`thumbs/${who}/${id}.webp`, S.models3d.assets.base).href : '');
   const w3ePic = (who, id, cls) => { const u = w3eThumb(who, id), z = u && TB3.zoom.get(u);
     return u ? `<img class="${cls}${z ? ' tb3-zoom' : ''}"${z ? ` style="--tb3-z:${z}"` : ''} src="${esc(u)}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">` : `<span class="${cls} is-ic" aria-hidden="true">${ic(wdGarmentIcon(id))}</span>`; };
-  // ---- "Add any item" (outfitfreedom-165): the Outfit editor's own version of the new Wardrobe's "Other Clothing
-  // Items" add box (ui/wardrobe/browse-other.js). A typed or pasted item code is previewed as the 3D thumbnail (the
+  // ---- "Add any item" (outfitfreedom-165): the Outfit editor's own version of the new Wardrobe's "NPC clothes"
+  // add box (ui/wardrobe/browse-other.js). A typed or pasted item code is previewed as the 3D thumbnail (the
   // same thumbnail the picker renders) when the manifest holds a model for the character being dressed, else a clean
   // placeholder showing the hash. Add then goes through the same path as any other piece (oe-add-hash -> oeAddHash ->
   // oeSet), so a code the catalogue doesn't hold still saves when the outfit's "Allow pieces the game hasn't given"
@@ -8220,9 +8308,17 @@
       <label class="w3e-favpaste"><span>Paste favourites here</span><textarea class="in" rows="2" spellcheck="false" data-w3e="favtext" data-no-i18n>${esc(W3E.favText)}</textarea></label>
       <div class="w3e-adv-row"><button type="button" class="btn small" data-act="w3e-fav-import">${ic('upload')}<span>Import favourites</span></button></div></details>` : '';
     const undo = !readOnly && (OE.hist[slotOf(S.slot)?.file] || []).length;
+    // NPC clothes (npcclothesoe-166): a source toggle like the new Wardrobe's (Your wardrobe | NPC clothes), only while
+    // an outfit slot is being edited; when NPC clothes is chosen, browse-other.js is mounted into the host below in
+    // place of the normal picker (ocatMount)
+    const showNpc = W3E.npc && !readOnly;
+    const srcToggle = !readOnly ? `<div class="w3e-src" role="group" aria-label="${esc(T('What to browse'))}">
+      <button type="button" class="w3e-srcb${showNpc ? '' : ' is-on'}" data-act="w3e-src" data-k="wardrobe" aria-pressed="${!showNpc}">${ic('hanger')}<span>Your wardrobe</span></button>
+      <button type="button" class="w3e-srcb${showNpc ? ' is-on' : ''}" data-act="w3e-src" data-k="other" aria-pressed="${showNpc}">${ic('bag')}<span>NPC clothes</span></button></div>` : '';
     return `<section class="w3e-picker${W3E.sheet ? ' is-open' : ''}" id="w3e-picker" aria-labelledby="w3e-pick-h" data-keep="${esc(who)}" data-list="${esc(listKey)}">
       <button type="button" class="w3e-sheetb" data-act="w3e-sheet" aria-expanded="${W3E.sheet}" aria-controls="w3e-picker-body">${ic(W3E.sheet ? 'chevron-down' : 'plus')}<span>${esc(T(W3E.sheet ? 'Close the clothes' : 'Add clothes'))}</span></button>
       <div class="w3e-picker-body" id="w3e-picker-body">
+      ${srcToggle}${showNpc ? `<div class="w3e-npc wdx" data-oe-npc-host></div>` : ''}${showNpc ? '' : `
       <div class="w3e-sec-h"><h4 class="w3e-h" id="w3e-pick-h">Add clothes</h4><span class="w3e-count" role="status">${esc(words.length ? (nItems === 1 ? '1 match' : `${nf.format(nItems)} matches`) : nItems === 1 ? '1 item' : `${nf.format(nItems)} items`)}</span>
         <button type="button" class="btn small quiet w3e-pick-undo" data-act="oe-undo" ${undo ? '' : 'disabled'} title="${esc(T('Undo the last change'))}">${ic('restore')}<span>Undo</span></button></div>
       <search class="finder w3e-search"><span class="search">${ic('search')}<input type="search" class="in" data-w3e="q" aria-label="${esc(T('Search clothes'))}" aria-describedby="w3e-search-help" placeholder="${esc(T('Search clothes, like “bunny” or “boots”'))}" value="${esc(W3E.q)}" autocomplete="off" spellcheck="false" enterkeyhint="search"></span>
@@ -8236,7 +8332,7 @@
       ${words.length ? wlHtml(slotOf(S.slot), who, W3E.q) : ''}
       ${skel || (shown.length ? `<ul class="w3e-tiles" aria-label="${esc(T('Clothes'))}">${shown.map((k, i) => (i === firstPart ? `<li class="gg3-part" role="presentation"><span>${esc(T(firstPart ? 'Close matches: not every word matches' : 'Nothing matches every word. Close matches:'))}</span></li>` : '') + tile(k)).join('')}</ul>` : empty)}
       ${tiles.length > shown.length ? `<div class="more"><button class="btn small" data-act="w3e-more">${esc(`Show more (${nf.format(nLeft)} left)`)}</button></div>` : ''}
-      ${favBk}
+      ${favBk}`}
       </div></section>`;
   }
   // the whole editor
@@ -8279,6 +8375,10 @@
     else if (a === 'w3e-sheet') {
       W3E.sheet = !W3E.sheet; wdRender(true);
       (W3E.sheet ? $('[data-w3e="q"]') : $('[data-act="w3e-sheet"]'))?.focus({preventScroll: true}); return;
+    }
+    else if (a === 'w3e-src') {                  // Your wardrobe | NPC clothes: show the normal picker or the NPC clothes catalogue
+      W3E.npc = k === 'other'; wdRender(true);
+      $(`.w3e-picker [data-act="w3e-src"][data-k="${CSS.escape(k || '')}"]`)?.focus({preventScroll: true}); return;
     }
     wdRender(true);
     if (a === 'w3e-cat' || a === 'w3e-sub') w3eToList();
@@ -8911,11 +9011,28 @@
       ${on.map(([, , warn]) => `<div class="callout danger">${warn()}</div>`).join('')}${sbNote(s.file)}</div>`);
   }
   // 1.58.0 (storyblock.py): what the bulk buttons leave out for the story, said before they are used
+  // 1.66.0 (Discord: keisari22, hhhgrd, y4m33n04, aviolest, gh05tt, _nayyysss, d4rkxcha0s, 7m95, 8+ reports): the Bird
+  // in the Hand soft lock (its wardrobe in Giorgio's penthouse shows empty, so Lucia can't change or leave the room) is
+  // the worst and most reported, so Unlock all clothing carries its own plain warning, named, shown until the save is
+  // known to be past that mission. The bulk adds already leave its clothes out while it's pending (storyblock.py); this
+  // also covers "Include story items" on, an edit made on an older version, and a save whose story progress can't be
+  // read (sb.known false), where the leave-out can't apply. The way out (Completion, Experiments, Stuck story missions)
+  // and the dynamic story list live below in sbNote's info callout.
+  function sbBirdWarn(file) {
+    const sb = sbOf(file);
+    const bird = ((sb && sb.missions) || []).find(m => m.id === 'bird');
+    if (sb && sb.known && bird && bird.done) return '';   // the save is past Bird in the Hand: nothing to warn about
+    return `<div class="callout warn sb-bird" role="note">
+        <p>${esc('Chapter 5 “Bird in the Hand” (the wardrobe in Giorgio’s penthouse) can get stuck if you already own its clothes: the wardrobe there shows empty, so you can’t change clothes or leave the room.')}</p>
+        <p>${esc('Unlocking all clothing before that mission is the usual cause, above all with “Include story items” on. It is best to unlock everything after the story; if you are on or near that mission, hold off, or play it first.')}</p>
+        <p class="note">${esc('Already stuck there? Completion, Experiments, Stuck story missions takes its clothes out again and resets them, as the game had before the mission. Then play Bird in the Hand again from its start.')}</p></div>`;
+  }
   function sbNote(file) {
     const sb = sbOf(file);
-    if (sb && sb.known && !sbLeft(file).length) return sbShopNote(file, true);
+    const bird = sbBirdWarn(file);
+    if (sb && sb.known && !sbLeft(file).length) return bird + sbShopNote(file, true);
     const left = sbLeft(file);
-    return sbShopNote(file, true) + `<div class="callout info sb-note" role="note">${left.length ? `<p><span>${esc('Story missions not finished yet in this save:')}</span> <span data-no-i18n>${esc(left.map(m => m.title).join(', '))}</span></p>
+    return bird + sbShopNote(file, true) + `<div class="callout info sb-note" role="note">${left.length ? `<p><span>${esc('Story missions not finished yet in this save:')}</span> <span data-no-i18n>${esc(left.map(m => m.title).join(', '))}</span></p>
         <p>${esc('The bulk buttons leave out the clothes and guns these missions still give or sell, so a mission doesn’t get stuck on an item you already own. Pick one on its own if you want it now.')}</p>` : ''}
         <p>${esc('Adding everything can block story missions. It is best done after finishing the story.')}</p>
         <p class="note">${esc('Already stuck in a mission? Completion, Experiments, Stuck story missions takes its items out again.')}</p></div>`;
@@ -9443,12 +9560,15 @@
   }
   function b3dFilter(ph, R) {
     const grid = ph.closest('.bs-grid'), {region, before, dots} = B3.choice;
-    const parts = new Map(R.sliders.map(x => [x.id, b3dRegion(x.name)]));
-    let heading;
-    for (const row of grid.querySelector('.cl-sl-list').children) {
-      if (row.classList.contains('cl-sl-g')) { heading = row; heading.hidden = true; continue; }
-      row.hidden = region !== 'All' && parts.get(row.querySelector('input').dataset.clSlider) !== region;
-      if (!row.hidden && heading) heading.hidden = false;
+    const list = grid && grid.querySelector('.cl-sl-list');   // null when the sliders section is collapsed (Experimental off, no staged edit)
+    if (list) {
+      const parts = new Map(R.sliders.map(x => [x.id, b3dRegion(x.name)]));
+      let heading;
+      for (const row of list.children) {
+        if (row.classList.contains('cl-sl-g')) { heading = row; heading.hidden = true; continue; }
+        row.hidden = region !== 'All' && parts.get(row.querySelector('input').dataset.clSlider) !== region;
+        if (!row.hidden && heading) heading.hidden = false;
+      }
     }
     for (const b of grid.querySelectorAll('[data-b3d-region]')) b.setAttribute('aria-pressed', String(b.dataset.b3dRegion === region));
     for (const [key, on] of Object.entries({before, dots})) ph.querySelector('[data-act="bs-' + key + '"]').setAttribute('aria-pressed', String(on));
@@ -13838,6 +13958,16 @@
     // fires (bad_state, not_compatible, not_shown on Xbox, hides_outfit, garment_dropped), so an impossible write is
     // still refused, switch or not. A known catalogue piece is added as before, without flipping the slot's switch.
     const force = !!tr || !!np || (!known.name && !st), allowed = force || !!t.allowUnwritten;
+    // forcelocalscope-166: a body/skin, body-hair, legs-that-are-skin or full-outfit NPC piece carries its own body
+    // skin and would reset the character's face and torso (a full-ped garment overrides the rendered ped), so it is NOT
+    // forced by default like ordinary clothing: a forced one needs this outfit slot's Experimental "allow pieces the
+    // game hasn't given" switch on first (mirrors ui/wardrobe/browse-other.js skinOrFull). An owned or addable full-body
+    // piece (not forced) is unaffected. Classified from the 3D manifest item (its body/kind flag and raw slot word).
+    const m3it = w3dItem(who, id), m3slot = String(m3it?.slot || '');
+    if (force && !t.allowUnwritten && (m3it?.body === true || m3slot === 'full' || /^body/i.test(m3slot))) {
+      toast(T('A body, skin or full-outfit piece can reset the character’s face and body. Turn on “Allow pieces the game hasn’t given” (Experimental) for this outfit first.'));
+      return;
+    }
     oeSet(s.file, who, slot, {...t, kits: [...t.kits, [id, state]], ...(force ? {allowUnwritten: true} : {})});
     const maskTip = oeHeads(s.file).has(id) ? HEAD_TIP : oeMasks(s.file).has(id) ? MASK_TIP : '';   // 1.55.0: the car trunk tip; 1.61.0: HEAD_TIP
     const maskLine = maskTip ? ' ' + T(maskTip) : '';
@@ -29990,6 +30120,7 @@
         ${st.slots.some(slot => slot.recovered) ? '<div class="callout info">Saves that hold your file from this computer keep their own mission titles on the PS5.</div>' : ''}
         ${st.slots.some(slot => slot.modified && slot.cloudRisk) ? `<div class="callout cloud-risk">${esc(CLOUD_RISK)}</div>` : ''}
         <div class="row st3-go"><button class="btn primary" data-act="upload" ${sendReady(st) ? '' : 'disabled'}>${ic('send', 1)}Send save to PS5</button>
+          ${st.slots.some(x => x.modified) && !st.localEdit ? `<button class="btn" data-act="stash-originals" ${running() ? 'disabled' : ''}>${ic('restore')}Send the originals, keep my edits</button>` : ''}
           <button class="btn danger" data-act="restore" ${running() ? 'disabled' : ''}>${ic('restore')}Undo all edits</button></div>
         ${running() || keyBlock(st) || !S.keyCheck?.done || st.backupReady !== true || !prepReady(st) ? '' : !S.sendSafe ? '<p class="note st3-why">Tick “I understand” in the box above first.</p>'
           : S.deleted || S.overwrite ? '' : '<p class="note st3-why">Tick “I deleted the GTA VI save on my PS5” above first.</p>'}
@@ -31467,6 +31598,11 @@
   function uploadNoFilesHelp(hint, seen) {
     if (!NO_FILES.includes(hint)) return '';
     const again = !!seen?.again, ended = !!seen?.ended;
+    // latekeys: the PS5 stopped before any file while its transfer keys came late (job.keyBusy): the keys, not a save
+    // left on the PS5. Said as it is, with no step to delete anything.
+    if (hint === 'upload_no_files_yet' && seen?.keysLate) return `<div class="callout warn no-files" role="alert"><strong class="no-files-title">The PS5 gave up waiting for its transfer keys</strong>
+      <div>${esc('GarlicSaves took too long to send the keys, so the PS5 stopped before any file. This is not about a save left on the PS5: there is nothing to delete.')}</div>
+      <div>${esc('The PS5 tries again by itself while Data Transfer stays open. If it keeps stopping, cancel and send again when GarlicSaves’ queue is shorter. Your save is safe on this computer.')}</div></div>`;
     const lead = hint === 'upload_overwrite_rejected'
       ? 'The PS5 read the save list and stopped without taking the save, likely because the existing GTA VI save is still on the PS5.'
       : hint === 'upload_save_on_ps5'
@@ -31548,7 +31684,7 @@
   }
   function sendRefusal(job) {
     if (job.kind !== 'upload') return null;
-    if (job.status === 'running' && NO_FILES.includes(job.hint)) return {hint: job.hint};
+    if (job.status === 'running' && NO_FILES.includes(job.hint)) return {hint: job.hint, keysLate: !!job.keyBusy};
     const r = S.noFiles;
     if (!r || r.id !== job.id) return null;
     if (job.status === 'running') return {hint: r.hint, again: true};
@@ -31625,6 +31761,58 @@
           <li>Still nothing? Choose Cancel. Restart the PS5 from its Power menu (Control Center, then Power, then Restart PS5), then download again.</li>
           <li>A PS5 that was just reset or set up: sign in with the account that has the GTA VI save, pair again on the Pair step, then download again.</li></ol>
         <div class="row">${helpLink('download', 'power', 'More help')}</div></div>` : '';
+  // job-alerts (GitHub #607): while a job runs, the tab's title says where it is, so a player waiting in another tab
+  // sees it; and, only when they turn it on (this browser, localStorage sg.jobAlerts), a notification when the page is
+  // hidden and the job needs them (ALERT_STAGES) or ends. The words are the job box's own (STAGE).
+  const ALERT_STAGES = ['need_power', 'choose_account', 'waiting_console', 'pair_waiting_console', 'pair_key_retry'];
+  const ALERT_SHORT = {key_rate_wait: 'Waiting for GarlicSaves’ limit', key_gate: 'Waiting for GarlicSaves', console_connected: 'PS5 connected'};
+  const ALERT_TITLE = 'Save Garage';                          // index.html's <title>, as i18n.js sets it
+  const JA = {last: null, seenEnd: '', on: null, watching: false};
+  const canAlert = () => typeof Notification !== 'undefined' && window.isSecureContext !== false;
+  const alertsOn = () => {
+    if (JA.on == null) { try { JA.on = localStorage.getItem('sg.jobAlerts') === '1'; } catch { JA.on = false; } }
+    return JA.on && canAlert() && Notification.permission === 'granted';
+  };
+  // what the job is doing, in a few words ('' when there is no job)
+  function jobAlertText(job) {
+    if (!job?.kind || !['running', 'done', 'error'].includes(job.status)) return '';
+    if (job.status === 'done') return 'Done';
+    if (job.status === 'error') return 'Didn’t work';
+    const p = job.progress;
+    if (p?.total) return `File ${p.files} of ${p.total}`;
+    return ALERT_SHORT[job.stage] || STAGE[job.stage] || 'Working';
+  }
+  function jobAlerts(job) {
+    if (!JA.watching) {                                        // back on the page: an ended job's title goes
+      JA.watching = true;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && S.state) jobAlerts(S.state.job || {}); });
+    }
+    const text = jobAlertText(job), ended = job.status === 'done' || job.status === 'error';
+    const endKey = ended ? `${job.id ?? ''}|${job.status}` : '';
+    if (ended && !document.hidden) JA.seenEnd = endKey;         // an end seen on the page doesn't stay in the title
+    const title = text && (!ended || JA.seenEnd !== endKey) ? `${T(text)} · ${ALERT_TITLE}` : ALERT_TITLE;
+    if (document.title !== title) document.title = title;
+    const key = text ? `${job.id ?? ''}|${job.status}|${job.stage}` : '';
+    const first = JA.last == null;
+    if (key === JA.last) return;
+    JA.last = key;
+    if (first || !key || !document.hidden || !alertsOn()) return;   // not for the state the page opened on
+    if (!ended && !ALERT_STAGES.includes(job.stage)) return;
+    try {
+      const n = new Notification(ALERT_TITLE, {body: T(text), tag: 'sg-job'});
+      n.onclick = () => { window.focus(); n.close(); };
+    } catch { /* this browser shows notifications only from a service worker (Chrome on Android): the title still says it */ }
+  }
+  // the switch, in a running job's box: hidden where the browser can't show notifications or the player blocked them
+  const jobAlertsBtn = job => job.status !== 'running' || !canAlert() || Notification.permission === 'denied' ? ''
+    : alertsOn() ? '<div class="row job-alerts"><span class="detail">You’ll get a notification when this needs you or is done.</span> <button class="link" type="button" data-act="job-alerts" data-on="0">Turn off</button></div>'
+    : '<div class="row job-alerts"><button class="link" type="button" data-act="job-alerts" data-on="1">Notify me when this needs me or is done</button></div>';
+  async function jobAlertsSet(on) {
+    if (on && canAlert() && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* no answer */ } }
+    JA.on = on && canAlert() && Notification.permission === 'granted';
+    try { localStorage.setItem('sg.jobAlerts', JA.on ? '1' : '0'); } catch { /* storage off: for this visit only */ }
+    renderJob();
+  }
   function renderJob() {
     const st = S.state;
     if (!st) return;
@@ -31650,7 +31838,7 @@
           // the PS5 closed before any file (NO_FILES): what it means and what to do come first, before the steps; it stays
           // when the PS5 connects again (sendRefusal), until a file moves
           const refusal = sendRefusal(job), noFiles = !!refusal;
-          html = `<div class="job"><div class="stage">${esc(stage)}</div>
+          html = `<div class="job pl-job">${pipeHead(job, stage)}
             ${noFiles ? uploadNoFilesHelp(refusal.hint, refusal) : ''}
             ${JOB_TIME[job.kind] && !noFiles && !jobWaitsInLine(job) ? st3Time(JOB_TIME[job.kind]) : ''}
             ${p ? `<div class="detail">${p.total ? `File ${p.files} of ${p.total}` : `${p.files} files so far`}</div>` : ''}
@@ -31676,11 +31864,13 @@
             ${uploadWaitHelp(job)}
             ${backupNote(job)}${workerNote(job)}
             ${sendKeyNotes(job, refusal)}
+            ${jobAlertsBtn(job)}
             ${job.queue || ['waiting_receipts', 'waiting_console', 'console_connected', 'pair_waiting_console', 'connecting', 'key_retry', 'key_rate_wait', 'key_queue_wait', 'pair_key_retry', 'need_power', 'choose_account', 'line_wait', 'key_gate'].includes(job.stage) ? '<div class="row"><button class="link" data-act="cancel">Cancel</button></div>' : ''}
             ${logBlock(job)}</div>`;
         } else if (job.status === 'error') {
           const refusal = kinds.includes('upload') ? sendRefusal(job) : null;     // the PS5's refusal earlier in this send
           html = (kinds.includes('upload') ? sendFailedSafe(st, job) : '')
+            + (STAGES[job.kind] ? `<div class="job pl-job pl-job-failed">${pipeHead(job, '')}${stageList(job)}</div>` : '')
             + (refusal ? `<div class="job">${uploadNoFilesHelp(refusal.hint, refusal)}</div>` : '')
             + jobProblem({...job.error, slot: job.error?.slot || job.slotFile, log: job.log || []}, job.kind, 'job|' + (job.id ?? '') + '|' + (job.error?.code || ''))
             + closeOk(job, true);
@@ -31688,7 +31878,7 @@
           // 1.62.0 (lucianpc, GitHub #427): a look written without its drawing data says why under Show details (the job's
           // log has the "because" line), which a finished job didn't show at all
           const skipNote = job.kind === 'patch' ? clSkipNote((st.slots || []).find(x => x.file === job.slotFile)?.changes) : '';
-          html = `<div class="job ok"><div class="stage">${esc(stage)}</div>${backupNote(job)}${workerNote(job)}</div>`
+          html = `<div class="job ok pl-job">${pipeHead(job, stage)}${stageList(job)}${backupNote(job)}${workerNote(job)}</div>`
             + skipNote + (skipNote.includes('cl-skip') ? logBlock(job) : '');
         }
       }
@@ -31699,6 +31889,7 @@
         const k = box.querySelector('[data-pb-key]')?.dataset.pbKey; if (k) pbReveal(box, k);
       }
     }
+    jobAlerts(job);
     renderStall();
   }
 
@@ -31725,15 +31916,77 @@
   // save is back on the PS5", as done)
   const STAGE_NEXT = {console_connected: 'Next: the PS5 connects', transferring: 'Next: Save Garage sends your save',
     uploaded: 'Last: the PS5 confirms it took every file'};
+  // pipeline (GitHub #588): a job's steps drawn as a CI pipeline (GitLab style): each step a status icon (passed, running, pending
+  // while it waits in a queue, failed, not started yet) joined by a line, the current one with its time so far.
+  const PIPE_ICON = {
+    passed: '<path d="M4.8 8.3l2.1 2.1 4.3-4.6"/>',
+    running: '<path class="arc" d="M8 2.5a5.5 5.5 0 0 1 0 11z"/>',
+    pending: '<path d="M6.3 5.3v5.4M9.7 5.3v5.4"/>',
+    failed: '<path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/>',
+    created: ''};
+  const PIPE_WORD = {passed: 'Passed', running: 'Running', pending: 'Waiting in line', failed: 'Failed', created: 'Not started'};
+  const PIPE_KIND = {pair: 'Pairing', download: 'Download', upload: 'Send back', patch: 'Save edits', 'send-prep': 'Getting the save ready',
+    recover: 'Recover', repack: 'Repack', 'enc-open': 'Open encrypted save', 'enc-export': 'Export encrypted save', redecrypt: 'Decrypt again'};
+  const PIPE_WAITS = ['key_queue_wait', 'line_wait', 'key_gate', 'key_rate_wait', 'key_retry', 'pair_key_retry'];
+  const pipeIcon = st => `<span class="pl-pi pl-pi-${st}" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6"/>${PIPE_ICON[st]}</svg></span>`;
+  const pipeStateOf = job => job.status === 'error' ? 'failed' : job.status === 'done' ? 'passed'
+    : job.queue || PIPE_WAITS.includes(job.stage) ? 'pending' : 'running';
+  // the crypt service handling a save now, as a calm segmented rail that animates the hand-off when it switches
+  // (pipelineanim-166). state.job.crypto[key].at is a stable key from the engine (app.py crypt_service_key): 'garlic'
+  // GarlicSaves, 'velocity' the Velocity failover, 'pool'/'backup' a Save Garage console (the pool or the backup
+  // service), 'worker' the user's own PS5. GarlicSaves busy hands off to Velocity, then to Save Garage: the rail's
+  // marker slides from one node to the next so a viewer sees the move, and the active node is named. The service names
+  // are proper nouns, never translated (data-no-i18n); the line below the rail (cryptoLines) says, in words, which
+  // Save Garage console (pool or backup) and the rest. role="img" + aria-label names the active one without the
+  // screen reader reading every node. A redraw (every second, for the elapsed time) does not re-animate: only a real
+  // switch moves the marker, then it settles.
+  const PL_SVC_NAME = ['GarlicSaves', 'Velocity', 'Save Garage'];   // the rail's three nodes, in failover order
+  const PL_SVC_SEG = {garlic: 0, velocity: 1, pool: 2, backup: 2};  // where each service sits on the rail (pool and backup share Save Garage)
+  const PL_SVC_AT = {};             // the rail's last position per job+save, so a switch animates and a plain redraw does not
+  const PL_SVC_MS = 520;            // the hand-off window, a touch over the CSS slide: one switch animates, then it settles
+  const plSvcPos = i => `${((i + 0.5) / PL_SVC_NAME.length * 100).toFixed(2)}%`;   // a node's centre along the rail
+  function cryptoRail(key, at) {
+    if (at === 'worker') {          // the user's own PS5: its own calm chip, not the GarlicSaves -> Save Garage ladder
+      delete PL_SVC_AT[key];
+      return `<p class="pl-svc pl-svc-own" role="img" aria-label="${esc(T('Handling the save: {0}').replace('{0}', T('Your PS5')))}">
+        <span class="pl-svc-dot" aria-hidden="true"></span><span class="pl-svc-own-n">${esc(T('Your PS5'))}</span></p>`;
+    }
+    const to = PL_SVC_SEG[at];
+    if (to == null) return '';
+    const now = Date.now();
+    let rec = PL_SVC_AT[key];
+    if (!rec || rec.to !== to) rec = PL_SVC_AT[key] = {to, from: rec ? rec.to : to, since: now};
+    const moving = rec.from !== rec.to && now - rec.since < PL_SVC_MS;
+    const nodes = PL_SVC_NAME.map((n, i) => `<li class="pl-svc-n${i < to ? ' is-done' : i === to ? ' is-active' : ''}"${i === to ? ' aria-current="step"' : ''} data-no-i18n>${esc(n)}</li>`).join('');
+    const style = `--pl-to:${plSvcPos(to)};--pl-from:${plSvcPos(moving ? rec.from : to)}`;
+    return `<div class="pl-svc${moving ? ' is-moving' : ''}" role="img" style="${style}" aria-label="${esc(T('Handling the save: {0}').replace('{0}', PL_SVC_NAME[to]))}">
+      <span class="pl-svc-track" aria-hidden="true"><span class="pl-svc-fill"></span><span class="pl-svc-dot"></span></span>
+      <ol class="pl-svc-nodes">${nodes}</ol></div>`;
+  }
+  // the pipeline's header: its status badge, what it is, how long it has run
+  function pipeHead(job, stage) {
+    const st = pipeStateOf(job);
+    return `<div class="pl-head">${`<span class="pl-badge pl-b-${st}">${pipeIcon(st)}<span>${esc(PIPE_WORD[st])}</span></span>`}
+      ${PIPE_KIND[job.kind] ? `<span class="pl-kind">${esc(PIPE_KIND[job.kind])}</span>` : ''}
+      ${job.status === 'running' && job.elapsed != null ? `<span class="pl-time m">${esc(ago(job.elapsed))}</span>` : ''}
+      ${stage ? `<div class="stage">${esc(stage)}</div>` : ''}</div>`;
+  }
   function stageList(job) {
     const all = STAGES[job.kind], list = ['upload', 'send-prep'].includes(job.kind) && !job.encrypts ? all.filter(k => k !== 'encrypting') : all;
+    if (!list) return '';
     const where = job.stage === 'line_wait' ? (job.kind === 'upload' ? 'waiting_console' : 'connecting') : STAGE_AT[job.stage] || job.stage;
-    const at = list ? list.indexOf(where) : -1;
+    let at = list.indexOf(where);
+    if (job.status === 'done') at = list.length;
     if (at < 0) return '';
+    const now = pipeStateOf(job);
     // the step under way with how long it has taken so far (state.job.stageElapsed), so a long wait doesn't look frozen
-    const took = i => i === at && job.status === 'running' && job.stageElapsed != null ? ` <span class="m">${esc(ago(job.stageElapsed))}</span>` : '';
+    const took = i => i === at && job.status === 'running' && job.stageElapsed != null ? `<span class="m">${esc(ago(job.stageElapsed))}</span>` : '';
     const name = (k, i) => i > at && job.kind === 'upload' && STAGE_NEXT[k] ? STAGE_NEXT[k] : STAGE[k];
-    return `<ol class="stages">${list.map((k, i) => `<li${i < at ? ' class="done"' : i === at ? ' aria-current="step"' : ' class="next"'}>${esc(name(k, i))}${took(i)}</li>`).join('')}</ol>`;
+    const stOf = i => i < at ? 'passed' : i === at ? now : 'created';
+    return `<ol class="stages pl-pipe" aria-label="${esc(T('Steps'))}">${list.map((k, i) => {
+      const st = stOf(i);
+      return `<li class="pl-st pl-st-${st}${i < at ? ' done' : i > at ? ' next' : ''}"${i === at ? ' aria-current="step"' : ''} title="${esc(T(PIPE_WORD[st]))}">${pipeIcon(st)}<span class="pl-st-n">${esc(name(k, i))}</span>${took(i)}</li>`;
+    }).join('')}</ol>`;
   }
 
   // The Save Garage line (state.job.line): a job waiting for its turn before Save Garage asks GarlicSaves. Its place and
@@ -31841,6 +32094,7 @@
     const list = Object.entries(job.crypto || {});
     if (!list.length) return '';
     const rows = list.map(([key, c]) => {
+      if (!c) return '';   // defensive: the engine only ever writes a populated crypto entry, never null, but never let one break the job box
       const slot = list.length > 1 ? slotOf(key) : null;
       // state.job.crypto[key].by names which off-device service is working, so a community console in the pool reads
       // as such and not as the maintainer's own backup service (app.py crypto_kw)
@@ -31865,7 +32119,9 @@
         : 'Waiting in GarlicSaves’ queue';
       const where = waiting || c.service === 'backup' || c.service === 'worker' ? '' : c.position != null ? `Number ${c.position} in the queue`
         : c.eta != null ? `About ${ago(c.eta)} to go` : '';
-      return `<div class="detail crypto">${slot ? `${slotTag(slot)} ` : ''}<span>${esc(who)}</span>${where ? ` · <span>${esc(where)}</span>` : ''} · <span class="m">${esc(ago(c.elapsed || 0))}</span>${c.service === 'both' && !waiting ? `<div><strong>${esc(tryingWho)}</strong> <span>The first good result is used.</span></div>` : ''}${waiting && busyAgain ? `<div>${esc(busyAgain)}</div>` : ''}${waiting ? `<div><span>The first good result is used.</span> <span>${esc(waitLimitNote())}</span></div>` : ''}${c.service === 'bothWorker' ? `<div><strong>Trying your PS5 too</strong> <span>The first good result is used.</span></div>` : ''}</div>`;
+      // the service rail (pipelineanim-166): which crypt service has it now, and the hand-off animated when it switches
+      const rail = cryptoRail((job.id ?? '') + ':' + key, c.at);
+      return `<div class="detail crypto">${rail}${slot ? `${slotTag(slot)} ` : ''}<span>${esc(who)}</span>${where ? ` · <span>${esc(where)}</span>` : ''} · <span class="m">${esc(ago(c.elapsed || 0))}</span>${c.service === 'both' && !waiting ? `<div><strong>${esc(tryingWho)}</strong> <span>The first good result is used.</span></div>` : ''}${waiting && busyAgain ? `<div>${esc(busyAgain)}</div>` : ''}${waiting ? `<div><span>The first good result is used.</span> <span>${esc(waitLimitNote())}</span></div>` : ''}${c.service === 'bothWorker' ? `<div><strong>Trying your PS5 too</strong> <span>The first good result is used.</span></div>` : ''}</div>`;
     }).join('');
     // GitHub #253: a save that has waited a while in GarlicSaves' queue: whose wait it is, and that it keeps its place
     const long = list.some(([, c]) => (c.wait || ['queued', 'pending', 'limited'].includes(c.status) && c.service !== 'backup' && c.service !== 'worker')
@@ -32727,6 +32983,7 @@
     if (a === 'retry-decrypt') { if (b.dataset.id || b.closest('[data-job-for]')) retryBackup(b); else act('/api/retry-decrypt'); return; }
     if (a === 'choose-account') { act('/api/choose-account', {owner: b.dataset.owner, ...(b.dataset.title ? {title: b.dataset.title} : {})}); return; }
     if (a === 'cancel') { act('/api/cancel'); return; }
+    if (a === 'job-alerts') { jobAlertsSet(b.dataset.on === '1'); return; }
     if (a === 'line-skip') { act('/api/line/skip'); return; }    // leave the Save Garage line: a fallback does the job
     if (a === 'update-check') {                 // checks now, and the prompt shows what it finds
       if (!updDlg) openUpdate(false, b);
@@ -32791,8 +33048,25 @@
       })();
       return;
     }
+    if (a === 'stash-originals') {               // keepedits: the edits kept in a copy of this download, then the originals put back to send
+      if (running() || !confirm(T('Send the saves as they were downloaded? Save Garage first keeps a copy of this download with your edits, so you can open it and send them later.'))) return;
+      b.disabled = true;
+      api('/api/stash-edits', {}).then(r => {
+        toast(T('Your edits are kept in a copy of this download. Putting the originals back to send…'), 'ok');
+        S.manualView = 'send';
+        act('/api/restore', {selectionId: S.state.selectionId}, () => { S.drafts = {}; });
+      }, e => { b.disabled = false; problemNear(b, {code: e.code || 'internal', detail: e.detail || ''}); });
+      return;
+    }
     if (a === 'restore') {
-      if (confirm(T('Put the original saves back? Every edit you saved here is undone. You still need to send the save to the PS5 afterwards.'))) act('/api/restore', {selectionId: S.state.selectionId}, () => { S.drafts = {}; });
+      if (!confirm(T('Put the original saves back? Every edit you saved here is undone. You still need to send the save to the PS5 afterwards.'))) return;
+      // keepedits: a copy with the edits is kept first (stash-edits), so undoing never loses them for good. If that
+      // copy cannot be made, the edits are left in place and the undo does NOT run, so nothing is lost silently.
+      const undo = () => act('/api/restore', {selectionId: S.state.selectionId}, () => { S.drafts = {}; });
+      if ((S.state.slots || []).some(x => x.modified) && !S.state.localEdit)
+        api('/api/stash-edits', {}).then(() => { toast(T('A copy with your edits is kept in your downloads.'), 'ok'); undo(); },
+          e => problemNear(b, {code: e.code || 'internal', detail: e.detail || ''}));
+      else undo();
       return;
     }
     if (a === 'oe-goto' || a === 'oe-allow-goto') {   // from a refused save: that outfit, open in the Outfit editor (1.52.0), its allow switch on (1.54.0)
@@ -34016,6 +34290,7 @@
     mast.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !motionOK()) return; const r = mast.getBoundingClientRect(); aim((.5 - (e.clientX - r.left) / r.width) * 16); });
     mast.addEventListener('pointerleave', () => aim(0));
   })();
+  lanQr();
   $('#quit').addEventListener('click', () => {
     if (!confirm(T('Quit Save Garage? Edits you haven\u2019t saved here are lost.'))) return;
     dkFlush(false).then(() => api('/api/quit', {})).then(() => { document.body.innerHTML = '<main id="main"><section class="title-card"><h1>Save Garage has closed</h1><p>You can close this tab.</p></section></main>'; })
