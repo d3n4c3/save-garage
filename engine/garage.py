@@ -7172,13 +7172,29 @@ def apply(b, choice):
     An add with 'standout' names a preset for that model and requires Experimental and an explicit indoor spot in an
     already-owned standard garage.
     Adding it again skips an occupied spot only when the existing vehicle has the same model, preset, spec and parts."""
-    req = _choice(choice)
-    out, log = _apply(b, req)
+    build_imports = choice.get('buildImports') if isinstance(choice, dict) else None
+    clean_choice = {k: v for k, v in choice.items() if k != 'buildImports'} if isinstance(choice, dict) and 'buildImports' in choice else choice
+    has_other = isinstance(clean_choice, dict) and any(k not in ('experimental', 'autosave') and v for k, v in clean_choice.items())
+    if has_other or not build_imports:
+        req = _choice(clean_choice)
+        out, log = _apply(b, req)
+    else:
+        req = {'tracker': False, 'autosave': bool(isinstance(choice, dict) and choice.get('autosave'))}
+        out, log = b, []
+    if build_imports:
+        if not isinstance(build_imports, list) or len(build_imports) > MAX_VEHICLES:
+            raise fl.FeatureError('bad_request')
+        import carbuild as _cb
+        for item in build_imports:
+            if not isinstance(item, dict) or 'build' not in item:
+                raise fl.FeatureError('bad_request')
+            out, info = _cb.apply_build(out, item['build'], item.get('target'))
+            log.append('Imported car build %s into %s' % (info.get('label', '?'), info.get('spot', '?')))
     if req['tracker']:
         out, tlog = gt.apply(out)
         log += tlog
-        if req['autosave'] and len(out) > AUTOSAVE_MAX:
-            raise fl.FeatureError('autosave_too_big')
+    if req.get('autosave') and len(out) > AUTOSAVE_MAX:
+        raise fl.FeatureError('autosave_too_big')
     return out, log
 
 
@@ -8361,6 +8377,8 @@ def read(b):
     out['editionCars'] = eds
     out['tags'] = dict(Counter(m['tag'] for m in MODELS.values()))
     out['tracker'] = gt.read(b)                          # TRACKER REMOVAL: 'available', 'unlocked', 'done', 'too_early' or 'layout'
+    import fleetpacks as _fp
+    out['fleetPacks'] = _fp.list_packs()
     return out
 
 
