@@ -3709,6 +3709,30 @@ class FailoverGarlic:
         except Exception:
             return False
 
+    def _fallback_names(self):
+        """The ordered names of the fallback save services a job cycles through now: a poolrouting.CryptChain exposes
+        SERVICES (e.g. the Velocity service, then Save Garage's backup service, each only while its gate is open), so a
+        free account's free wait can say it is moving through them rather than idling on a closed GarlicSaves queue. A
+        bare fallback (one backup) gives a single-item list, so the wording stays exactly as it was. Never raises."""
+        try:
+            names = getattr(self.fallback, 'SERVICES', None)
+            if names is not None:
+                return [n for n in names if n]
+        except Exception:
+            pass
+        one = getattr(self.fallback, 'SERVICE', None)
+        return [one] if one else []
+
+    @staticmethod
+    def _name_list(names):
+        """The service names as a short phrase: "the Velocity service, then Save Garage's backup service"."""
+        names = [n for n in names if n]
+        if not names:
+            return "Save Garage's backup service"
+        if len(names) == 1:
+            return names[0]
+        return ', then '.join(names)
+
     def _holds(self):
         """Whether GarlicSaves' requests wait in its queue (Garlic.holds(), the queue-wait setting on). Never raises."""
         try:
@@ -4037,7 +4061,7 @@ class FailoverGarlic:
         lock, changed = threading.Lock(), threading.Event()
         race = {'closed': False, 'winner': None, 'progress': {}, 'trouble': None, 'order': [], 'tries': 0, 'all': [],
                 'backs': 0, 'primary_end': None, 'backup_busy': False, 'back_why': None, 'wait': None, 'front': None,
-                'prio_said': False,
+                'prio_said': False, 'fallback_now': None,
                 'backoff': Backoff(self.BACKUP_EVERY, self.BACKUP_EVERY * self.BACKUP_CAP, self.BACKUP_JITTER)}
         runners = {}
         user_stop = getattr(self.primary, 'stop', None)
@@ -4077,6 +4101,14 @@ class FailoverGarlic:
 
         backup_kw['on_status'] = backup_status
         stoppable = getattr(self.fallback, 'STOPPABLE', False)
+        is_chain = hasattr(self.fallback, 'SERVICES')   # an ordered poolrouting.CryptChain, not a single bare backup
+
+        def on_member(name):
+            """The chain tells which service it is trying now (Velocity, then the backup); surfaced so the page's rail
+            and the free-wait words name it and so a change refreshes the progress at once."""
+            with lock:
+                race['fallback_now'] = name
+            changed.set()
 
         def finish(r, outcome):
             with lock:
@@ -4140,6 +4172,8 @@ class FailoverGarlic:
                 bkw['busy_tries'] = 1
             if stoppable:
                 bkw['stop'] = r.stop
+            if is_chain:                        # an ordered chain (Velocity, then the backup): hear which it is trying
+                bkw['on_member'] = on_member
 
             def call():
                 try:
@@ -4318,10 +4352,21 @@ class FailoverGarlic:
                     return self._tell(op, 'wait', FreeWait(
                         "%s and Save Garage's backup service is busy, so this %s keeps waiting for the backup service "
                         "%s, %s" % (first, op, until, every)))
-                self._tell(op, 'wait', FreeWait(
-                    "%s and Save Garage's backup service is busy too, so this %s keeps waiting and Save Garage tries both "
-                    "%s: GarlicSaves again once its limit is over and its free queue is open, the backup service %s; "
-                    "the first good result is used" % (wait_words(why, fq), op, until, every)))
+                names = self._fallback_names()
+                if len(names) > 1:
+                    # 1.68.0 (velofreewait-168): the fallback is an ordered chain (Velocity, then the Save Garage
+                    # backup), so a free account's free wait says it moves through them in turn and cycles back, rather
+                    # than only ever naming the backup service
+                    self._tell(op, 'wait', FreeWait(
+                        "%s and Save Garage's other save services are busy too, so this %s keeps waiting and Save "
+                        "Garage keeps trying them in turn (%s) and cycling back to the first %s: %s, and GarlicSaves "
+                        "is asked again once its limit is over and its free queue is open; the first good result is "
+                        "used" % (wait_words(why, fq), op, self._name_list(names), until, every)))
+                else:
+                    self._tell(op, 'wait', FreeWait(
+                        "%s and Save Garage's backup service is busy too, so this %s keeps waiting and Save Garage tries both "
+                        "%s: GarlicSaves again once its limit is over and its free queue is open, the backup service %s; "
+                        "the first good result is used" % (wait_words(why, fq), op, until, every)))
             else:
                 race['wait'].update(why=why, backup_next=now + gap)
 
@@ -4581,6 +4626,14 @@ class FailoverGarlic:
                              and now < deadline else None)
                     w = {'why': w['why'], 'waiting': w.get('waiting')} if w is not None and not (
                         p_on and info.get('status') in ('queued', 'pending', 'running')) else None
+                    if w is not None:
+                        # 1.68.0: name the ordered fallback services the job cycles through (Velocity, then the backup)
+                        # and which one is being tried right now, so the page's rail and words follow the hand-off. A
+                        # single bare backup adds nothing, so the dict stays {'why', 'waiting'} exactly as before.
+                        names = self._fallback_names()
+                        if len(names) > 1:
+                            w['services'] = tuple(names)
+                            w['now'] = race['fallback_now'] if b_on else None
                     again = again if w is not None else None
                     key = (service, info.get('status'), info.get('position'), info.get('eta'), w and tuple(sorted(w.items())),
                            again)
