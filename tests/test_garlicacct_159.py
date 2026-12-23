@@ -341,7 +341,13 @@ class Page(unittest.TestCase):
         import test_priokeep_1593 as pk                                          # 1.59.3: where what is known came from
         for text in re.findall(r"'([^'\n]*Priority[^'\n]*)'", JS):
             self.assertIn(text, (' <span class="chip gs-priority">Priority</span>',
-                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>') + pr.NEW_TEXTS
+                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>',
+                                 # 1.68.0 (feat/help commit): the VIP vs Priority FAQ, an honest clarification that
+                                 # Save Garage VIP does not speed transfers and GarlicSaves' own separate Priority does,
+                                 # not an offer (heading and its body paragraph)
+                                 'Does paying make a transfer faster? Save Garage VIP and GarlicSaves Priority',
+                                 'How fast a transfer goes depends on GarlicSaves, the service that unlocks and locks your save. GarlicSaves sells its own Priority on the GarlicSaves website: that one skips its free queue, so when the free queue is busy a Priority transfer usually goes through right away. It is a separate purchase from Save Garage VIP.',
+                                 'So if you want faster transfers while the free queue is busy, that is GarlicSaves Priority, not Save Garage VIP.') + pr.NEW_TEXTS
                           + pk.NEW_TEXTS, text)
         self.assertIn("g.priority === true ? ' <span class=\"chip gs-priority\">Priority</span>'", JS)
 

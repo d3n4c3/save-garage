@@ -371,7 +371,7 @@ class Languages(unittest.TestCase):
              'To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).',
              'Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.',
              'These saves go back on your Xbox, in place of the saves in the same slots there:',
-             'This is experimental. Save Garage backs up your cloud saves first, so Restore backup can undo it.',
+             'Save Garage backs up your cloud saves first, so Restore backup can undo it.',
              'Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.',
              'That backup isn’t on this PC any more. Its list is read again now: choose the saves again.',
              'That backup is of another Xbox account. Sign in with that account to put its saves back.',

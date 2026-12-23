@@ -1818,7 +1818,7 @@ button.w3e-wpic { cursor: pointer; }
 .w3e-srcb:focus-visible { outline: 2px solid var(--sg-accent-solid); outline-offset: 2px; }
 /* higher specificity than shell.css's .wdx base rule, which may be loaded if the new Wardrobe preview was opened this
    session and would otherwise override display on the .wdx-tagged host */
-.w3e-picker-body .w3e-npc { display: flex; min-block-size: 20rem; block-size: min(66vh, 36rem); }
+.w3e-picker-body .w3e-npc { display: flex; min-block-size: 22rem; block-size: min(82vh, 54rem); }   /* wardroberoom-168 / gridroom-168: taller NPC clothes catalogue so the tile grid has room */
 .w3e-npc .w3e-npc-root { display: flex; flex: 1 1 auto; min-block-size: 0; min-inline-size: 0; }
 @media (forced-colors: active) { .w3e-srcb.is-on { outline: 2px solid Highlight; outline-offset: -2px; } }
 .w3e-search .search { width: 100%; }
@@ -2551,6 +2551,13 @@ button.w3e-wpic { cursor: pointer; }
 .ga-part-pill { display: inline-flex; align-items: center; min-height: 1.4rem; padding: .08rem .52rem; border-radius: var(--sg-radius-pill);
   background: var(--sg-surface-sunken); border: 1px solid var(--sg-line-1); color: var(--sg-text-2); font-size: .75rem; font-weight: 500; }
 .ga-picks .ga-plate-err { grid-column: 1 / -1; }
+/* CONDITION: the fuel LEVEL control (a slider 0 to 100 percent and a Fill up button; experimental) */
+.ga-fuel { display: grid; gap: .3rem; margin-top: .5rem; }
+.ga-fuel-top { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.ga-fuel-top .ga-mod-st { color: var(--sg-text-2); font-variant-numeric: tabular-nums; }
+.ga-fuel-row { display: flex; align-items: center; gap: .55rem; }
+.ga-fuel-row input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--sg-sun-gold); }
+.ga-fuel-row input[type="range"]:disabled { opacity: .5; cursor: not-allowed; }
 .ga-picks .ga-bulletproof { grid-column: 1 / -1; }
 .ga-ed .ga-bulletproof { flex-basis: 100%; }
 .ga-bulletproof .ga-mod-sec-head { justify-content: flex-start; gap: .4rem .8rem; }
@@ -6443,3 +6450,12 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .w2-prev { margin: 4px 0 0; padding-left: 18px; font-size: 12px; opacity: .9; }
 .w2-archs { margin-top: 14px; }
 
+/* webedit-168: the hosted browser editor (SAVEGARAGE_WEBEDIT). Its own upload, download bar and guides, sized for touch
+   and comfortable on a phone. The rest of the editor is already responsive. */
+.webedit-bar .row { flex-wrap: wrap; gap: .5rem; }
+.webedit-bar .btn, .webedit-bar a.btn { min-height: 44px; }
+@media (max-width: 560px) {
+  .webedit-bar .btn, .webedit-bar a.btn,
+  .local-picker .file-btn,
+  .st3-body .file-btn { width: 100%; justify-content: center; }
+}
