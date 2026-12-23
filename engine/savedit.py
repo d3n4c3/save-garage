@@ -477,8 +477,8 @@ def apply(b, edits):
     one choice per Completion part, 'cheats' (challenges.apply_cheats: {'cheats': 'all' | [ids], 'story_flag': bool}, or
     the older {'trackers': ...}) among them; 'world' holds world.py's time, health
     and armour, player.py's 'lucia', 'jason' and 'relationship', levels.py's 'levels', growth.py's 'growth', fog.py's
-    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news' and, while TELEPORT is on, teleport.py's 'teleport' (refused
-    as bad_request otherwise). A bad_request names
+    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news', weather.py's 'weather' and, while TELEPORT is on, teleport.py's 'teleport' (refused
+    as bad_request otherwise). 'wheel' is wheelprops.py's equipment-wheel hats/glasses/masks (Wardrobe; experimental). A bad_request names
     the part and the field it was about (named).
     An edit may leave a character's inventory with as many Items entries as it had when the edit began, when that is
     more than money.item_cap's cap (money.edit_start), and the parts that take rows out (removeItems, removeClothing,
@@ -584,6 +584,10 @@ def _apply(b, edits, items0):
         import outfits                               # after the Wardrobe items, so it adds only the garments still missing
         b, olog = _step('outfits', outfits.apply, b, saved_outfits)
         log += olog
+    if edits.get('wheel'):                           # equipment-wheel hats / glasses / masks (wheelprops.py, experimental)
+        import wheelprops
+        b, wlog = _step('wheel', wheelprops.apply, b, edits['wheel'])
+        log += wlog
     if edits.get('equip'):                           # equip/unequip an item by hash (equip.py, experimental); after the items and
         import equip                                 # outfits, so an item added above is there to be worn
         b, elog = _step('equip', equip.apply, b, edits['equip'], evidence=looks0)
@@ -666,7 +670,7 @@ def _apply(b, edits, items0):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
-        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp
+        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp, weather
         w = edits['world']
         if w.get('teleport') is not None and not TELEPORT:     # see TELEPORT
             raise named(SaveError(BAD), 'world.teleport')
@@ -683,7 +687,7 @@ def _apply(b, edits, items0):
         for part, mod, choice in (('world.' + '/'.join(pk), player, {k: w[k] for k in pk}), ('world.levels', levels, w.get('levels')),
                                   ('world.growth', growth, w.get('growth')), ('world.fog', fog, w.get('fog')),
                                   ('world.radio', radio, w.get('radio')), ('world.contacts', phonecontacts, w.get('contacts')),
-                                  ('world.news', newsapp, w.get('news')),
+                                  ('world.news', newsapp, w.get('news')), ('world.weather', weather, w.get('weather')),
                                   ('world.teleport', teleport, TELEPORT and w.get('teleport'))):
             if choice:
                 b, plog = _step(part, mod.apply, b, choice)

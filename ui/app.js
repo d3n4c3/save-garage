@@ -5241,10 +5241,11 @@
   // ---- drafts: what the user wants each save to look like, always relative to the original save
   function seedDraft(s) {
     if (S.drafts[s.file]) return;
-    const d = {money: {}, ammo: {}, stats: {}, world: {}, raw: {}, completion: {}, guns: {}, items: {}, removeItems: {}, consumables: {}, missingAmmo: {}, outfits: {}, equip: {}, outfitEditor: {}, stacksOn: {}, repairOn: {}};
+    const d = {money: {}, ammo: {}, stats: {}, world: {}, raw: {}, completion: {}, guns: {}, items: {}, removeItems: {}, consumables: {}, missingAmmo: {}, outfits: {}, equip: {}, wheel: {}, outfitEditor: {}, stacksOn: {}, repairOn: {}};
     const a = s.applied || {};
     if (a.outfitEditor) d.outfitEditor = JSON.parse(JSON.stringify(a.outfitEditor));
     for (const [who, v] of Object.entries(a.equip || {})) if (v && typeof v === 'object') d.equip[who] = JSON.parse(JSON.stringify(v));
+    if (a.wheel && typeof a.wheel === 'object') d.wheel = JSON.parse(JSON.stringify(a.wheel));
     for (const p of a.items?.add || []) d.items[wdKey(p.owner, p.item, p.gun)] = p;
     for (const p of a.removeItems?.remove || []) d.removeItems[`${p.owner}:${p.item}`] = p;
     if (a.gunGear && typeof a.gunGear === 'object') d.gunGear = {remove: Object.fromEntries((a.gunGear.remove || []).map(p => [ggRmKey(p), p])),
@@ -5293,7 +5294,7 @@
   }
 
   const rawKey = (sec, path) => sec + ':' + JSON.stringify(path);
-  const draftOf = file => S.drafts[file] || (S.drafts[file] = {money: {}, ammo: {}, stats: {}, world: {}, raw: {}, completion: {}, guns: {}, items: {}, removeItems: {}, consumables: {}, missingAmmo: {}, outfits: {}, equip: {}, outfitEditor: {}, stacksOn: {}, repairOn: {}});
+  const draftOf = file => S.drafts[file] || (S.drafts[file] = {money: {}, ammo: {}, stats: {}, world: {}, raw: {}, completion: {}, guns: {}, items: {}, removeItems: {}, consumables: {}, missingAmmo: {}, outfits: {}, equip: {}, wheel: {}, outfitEditor: {}, stacksOn: {}, repairOn: {}});
   // 1.62.0 (piercebuy, GitHub #400): "Take the piercings out of every look record" staged, {who: true} (clPierceFixHtml)
   const lpEdit = x => Object.fromEntries(['lucia', 'jason'].filter(w => x?.[w] === true).map(w => [w, true]));
   const lpCount = x => Object.keys(lpEdit(x)).length;
@@ -5366,6 +5367,7 @@
                            ...(consCount(d.missingAmmo) ? {missingAmmo: JSON.parse(JSON.stringify(d.missingAmmo))} : {}),
                            ...(ofCount(d.outfits) ? {outfits: ofEdit(d.outfits)} : {}),
                            ...(eqCount(d.equip) ? {equip: JSON.parse(JSON.stringify(d.equip))} : {}),
+                           ...(wpCount(d.wheel) ? {wheel: wpEdit(d.wheel)} : {}),
                            ...(oeCount(d.outfitEditor) ? {outfitEditor: oeEdit(d.outfitEditor)} : {})});
   // the Completion parts the 100% checklist counts, one change each
   const COMP_PARTS = ['compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles', 'tasks', 'gangs', 'sidemissions'];
@@ -5406,7 +5408,8 @@
   const worldCount = w => Object.entries(w || {}).reduce((n, [k, v]) => n + (k === 'lucia' || k === 'jason' ? Object.keys(v || {}).length
     : k === 'levels' || k === 'growth' ? Object.values(v || {}).reduce((m, c) => m + Object.keys(c || {}).length, 0)
     : k === 'contacts' ? (v?.restore || []).length + (v?.add || []).length
-    : k === 'radio' ? (v?.unlock ? 1 : 0) + (v?.vault ? 1 : 0) : 1), 0);
+    : k === 'radio' ? (v?.unlock ? 1 : 0) + (v?.vault ? 1 : 0)
+    : k === 'weather' ? (v && (v.type != null || v.season) ? 1 : 0) : 1), 0);
   // guns to add or copy: {lucia?: [ids], jason?: [ids], experimental?: {lucia?: [...], jason?: [...]}, copy?: {lucia?: [...], jason?: [...]}}
   const gunPicksOf = (g, who) => [...(Array.isArray(g?.[who]) ? g[who] : []),
     ...(Array.isArray(g?.experimental?.[who]) ? g.experimental[who] : []),
@@ -5437,7 +5440,7 @@
   const editCount = (d, file) => Object.keys(d.money).length + Object.keys(d.ammo).length + Object.keys(d.stats).length + worldCount(d.world)
                          + Object.keys(d.raw || {}).length + compCount(d.completion, file) + gunCount(d.guns) + wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + (d.fixVariants ? 1 : 0) + gtCount(d.giveTools) + gaCount(d.garage)
                          + shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + nlCount(d.nails) + eyeCount(d.eyeColour) + (fsEdit(d.fursuit) ? 1 : 0) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + fiCount(d.fixInventory) + mcCount(d.mmChar) + lpCount(d.lookPiercings)
-                         + ccCount(d.consumables) + consCount(d.missingAmmo) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor);
+                         + ccCount(d.consumables) + consCount(d.missingAmmo) + ofCount(d.outfits) + eqCount(d.equip) + wpCount(d.wheel) + oeCount(d.outfitEditor);
   const stable = v => v && typeof v === 'object' && !Array.isArray(v) ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',')}}` : JSON.stringify(v);
   const worldKey = w => stable(w || {});
   const mapListKey = m => Object.fromEntries(Object.entries(m || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => [k, [...v].sort()]));
@@ -6512,7 +6515,10 @@
                    {id: 'outfit-editor', name: 'Outfit editor', count: () => null, picked: (s, who) => Object.keys(draftOf(s.file).outfitEditor?.[who]?.slots || {}).length,
                     main: (s, who) => oeMain(s, who)},
                    {id: 'equip', name: 'Equip item by hash', count: () => null, picked: (s, who) => (draftOf(s.file).equip?.[who]?.equip?.length || 0) + (draftOf(s.file).equip?.[who]?.unequip?.length || 0),
-                    main: (s, who) => eqMain(s, who)}];
+                    main: (s, who) => eqMain(s, who)},
+                   {id: 'wheel', name: 'Equipment wheel props', count: () => null,
+                    picked: (s, who) => (draftOf(s.file).wheel?.who === who && draftOf(s.file).wheel?.slots?.length) || 0,
+                    main: (s, who) => wpMain(s, who)}];
   const WD_TAG = {game: 'Game save', edited: 'Edited saves only', edition: 'Edition or bonus', story: 'Story item', watch: 'Luxury watch', gamedata: 'Game outfit data', itemdb: 'Game item list', anycamo: 'New camo'};
   const WD_LEGEND = {game: 'Seen in a game-written save.', edited: 'Only seen in edited saves: the game may drop it.', edition: 'Edition or bonus item.',
     story: 'Story item: adding it before its mission may clash.',
@@ -9111,6 +9117,7 @@
     if (shCount(d.storyHair)) staged += shCount(d.storyHair);
     staged += Object.keys(d.mmChar?.[who]?.add || {}).length + Object.keys(d.mmChar?.[who]?.drop || {}).length + (d.mmChar?.model ? 1 : 0);   // Character glitches (expcodes' fork)
     staged += (d.equip?.[who]?.equip?.length || 0) + (d.equip?.[who]?.unequip?.length || 0);
+    staged += (d.wheel?.who === who && d.wheel?.slots?.length) || 0;
     return {avail, staged};
   }
   function wdSubTabs(s, gunsHere, sub) {
@@ -13647,6 +13654,64 @@
     if (a === 'ic-editor') {
       W3E.adv = true; W3E.code = '0x' + r.hash.toUpperCase(); W.sub = 'editor'; wdRender(true);
       toast(T('Pick an outfit to change, then press Add under Advanced options, Add a piece by its code. The code is filled in.'), 'info');
+    }
+  }
+
+  // ---- Equipment wheel props (engine/wheelprops.py, experimental): ScriptOutfits $0x49c1a68a hats / glasses / masks.
+  // Jason mask 6fa0a94b + novelty heads (#495 wolf/orange/cat) are PS5-confirmed; eagle omitted; hats/glasses untested.
+  const wpCount = w => (w?.slots?.length ? 1 : 0);
+  const wpEdit = w => ({experimental: true, who: w.who, slots: w.slots.map(x => ({category: x.category, index: x.index, item: x.item || null}))});
+  function wpMain(s, who) {
+    const W = S.items[s.file]?.wheel, ch = W?.characters?.[who], d = draftOf(s.file).wheel;
+    const on = wdExp();
+    if (W?.problem || !ch) {
+      return `<div class="section-head of-head"><h3>Equipment wheel props</h3>${riskTag('experimental')}
+        <p class="note">${esc(ERR['save_' + (W?.problem || 'layout_changed')] || ERR.save_layout_changed)}</p></div>`;
+    }
+    const staged = d?.who === who ? d.slots || [] : [];
+    const pick = (cat, idx) => staged.find(x => x.category === cat && x.index === idx);
+    const cats = ch.slots.map(slot => {
+      const rows = slot.rows.map(row => {
+        const st = pick(slot.category, row.index);
+        const cur = st ? (st.item || null) : (row.item || null);
+        const opts = [`<option value="">${esc(row.empty && !st ? 'Empty' : 'Clear')}</option>`]
+          .concat((ch.catalogue || []).filter(x => x.cat === slot.category).map(x =>
+            `<option value="${esc(x.id)}" ${cur === x.id ? 'selected' : ''}>${esc(x.name)}${x.grade === 'ps5' ? ' (PS5)' : ' (untested)'}</option>`));
+        const grade = row.confirmed || (cur && (ch.catalogue || []).find(x => x.id === cur)?.grade === 'ps5')
+          ? '<span class="note">PS5-confirmed</span>' : '<span class="note">Untested</span>';
+        return `<label class="row">${esc(slot.label)} slot ${row.index + 1}
+          <select data-wp-cat="${esc(slot.category)}" data-wp-idx="${row.index}" ${on ? '' : 'disabled'}>${opts.join('')}</select>
+          ${grade}</label>`;
+      }).join('');
+      return `<div class="wp-cat"><h4 class="h5">${esc(slot.label)} <span class="note">${esc(slot.grade === 'mask_ps5' ? 'One mask PS5-confirmed' : 'Untested')}</span></h4>${rows}</div>`;
+    }).join('');
+    const wait = staged.length
+      ? pp3Waiting(esc(`${staged.length} wheel slot(s) will be written for ${whoName(who)}.`), 'data-act="wp-none"')
+      : '';
+    return `<div class="section-head of-head"><h3>Equipment wheel props</h3>${riskTag('experimental')}
+        <p>Hats, glasses and masks on the weapon / equipment wheel for ${whoName(who)}. Only ScriptOutfits wheel rows are written; look kits and the character render cache stay as they are (character swaps keep their looks).</p>
+        <p class="note">${esc(W.note || '')}</p>
+        ${on ? '' : `<p class="note warn">${esc(WD_EXP_GO)}</p>`}</div>
+      <div class="wp-slots ${on ? '' : 'is-off'}">${cats}</div>
+      <div class="row of-acts"><button class="btn small primary" data-act="wp-stage" ${on ? '' : 'disabled'}>Stage wheel changes</button>
+        <button class="btn small quiet" data-act="wp-none" ${staged.length ? '' : 'disabled'}>Clear staged</button></div>
+      ${wait}`;
+  }
+  function onWheelProps(a, b) {
+    const s = slotOf(S.slot); if (!s) return;
+    const who = S.wd.who, d = draftOf(s.file);
+    if (a === 'wp-none') { delete d.wheel; wdRender(true); renderPending(); renderCounts(); return; }
+    if (a === 'wp-stage') {
+      if (!wdExp()) return;
+      const slots = [];
+      for (const sel of $$('[data-wp-cat]')) {
+        const cat = sel.dataset.wpCat, idx = Number(sel.dataset.wpIdx), item = sel.value || null;
+        const cur = S.items[s.file]?.wheel?.characters?.[who]?.slots?.find(x => x.category === cat)?.rows?.[idx];
+        const was = cur?.item || null;
+        if ((item || null) !== (was || null)) slots.push({category: cat, index: idx, item});
+      }
+      if (slots.length) d.wheel = {experimental: true, who, slots}; else delete d.wheel;
+      wdRender(true); renderPending(); renderCounts();
     }
   }
 
@@ -19009,6 +19074,29 @@
   // their own — never in the normal car list — and added like any other car, with the donor record that lets the game
   // deliver one, as it delivered the Rhino Tank (issue #45). Collapsed by default, so it stays opt-in. Each card says
   // whether a PS5 has shown it (1.48.0), so the heading carries no tag of its own.
+  // GitHub #325: one-click '92 Patriot called with ScooterBrothers and the game's armed roof-turret build
+  // (garagearmed.py patriot3). A PS5 player confirmed that adding a plain Patriot then fitting the roof turret in
+  // Car Editor Studio makes a call that works in the world; this preset writes that same game configuration up front.
+  // Experimental: the packaged armed call itself is not separately console-tested as a one-click.
+  const GA_ARMED_PATRIOT = 'd80f4a44';
+  const GA_ARMED_PATRIOT_NOTE = 'Adds a ’92 Patriot called with ScooterBrothers, with the game’s roof-turret armed build fitted (the same parts a player fitted in Car Editor Studio on a PS5). Experimental: keep a backup.';
+  function gaAddArmedPatriot(file) {
+    if (!gaExpOn(file)) return 'exp';
+    const G = S.garage[file], m = gaIndex(G).byId.get(GA_ARMED_PATRIOT);
+    if (!m?.armed || !m.callable) return 'no_armed_build';
+    if (!gaAdd(file, GA_ARMED_PATRIOT)) return false;
+    const g = gaDraft(file);
+    const a = Object.values(g.add).filter(x => x.model === GA_ARMED_PATRIOT).sort((p, q) => q.uid - p.uid)[0];
+    if (!a) return false;
+    const slot = gaSlotFor(file, a);
+    if (!slot) return false;
+    a.slotModel = slot;
+    a.record = 'donor';
+    a.armed = true;
+    delete a.noCall;
+    gaTidy(file);
+    return true;
+  }
   function gaSpecials(s, plan, openByDefault = false) {
     const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file);
     const list = (G.special || []).map(x => ({tested: x.tested, m: X.byId.get(x.model)})).filter(x => x.m);
@@ -19027,7 +19115,17 @@
         <div class="ga-ed-act">${state}</div></li>`;
     }).join('');
     const intro = `<p>Military, emergency and service vehicles the game gives no way to own in the story. Each is added like any car, with a record so the game can deliver it. The Rhino Tank, Brigade, ’20 Marshall and ’92 Patriot have been confirmed on a PS5: they show in your phone’s vehicle app (ScooterBrothers) and you call them from there. The first three are too big to drive out of a garage, so always summon them with the app rather than fetching them from the garage. The rest take the same route but no PS5 has shown them yet.</p><p class="note ga-special-call">${esc(T(GA_SPECIAL_CALL))}</p>`;
-    const rest = `${gaRepMode(s.file) ? '' : gaBlockNote(s.file, plan, why)}
+    // #325 one-click: only with Experimental on, and only when the catalogue has the armed build
+    const patriot = X.byId.get(GA_ARMED_PATRIOT);
+    const armedPicked = Object.values(g.add).some(a => a.model === GA_ARMED_PATRIOT && a.armed && a.slotModel);
+    const expOn = gaExpOn(s.file);
+    const armedBtn = !patriot?.armed ? ''
+      : `<div class="field ga-armed-patriot"><div class="name">Armed ’92 Patriot (call) ${riskTag('experimental')}
+        <span class="help">${esc(GA_ARMED_PATRIOT_NOTE)}</span></div>
+        <div class="inputs">${!expOn ? `<span class="note">Turn on Experimental at the top of this tab.</span>`
+          : armedPicked ? '<span class="note">Will be added armed. Save edits to apply it.</span>'
+          : `<button class="btn small" data-act="ga-add-armed-patriot" ${can ? '' : 'disabled'}>${ic('plus')}Add armed Patriot</button>`}</div></div>`;
+    const rest = `${gaRepMode(s.file) ? '' : gaBlockNote(s.file, plan, why)}${armedBtn}
         <ul class="ga-ed-list">${cards}</ul>`;
     if (openByDefault) {
       return `<div class="group ga-specials"><div class="section-head"><h3>Special vehicles</h3>${intro}</div>${rest}</div>`;
@@ -26597,8 +26695,8 @@
     const exp = cur.filter(k => EXP_PICK.includes(k)).concat(sets ? ['cardsets'] : [], repair.includes('wyman_shells') ? ['wymanshells'] : [],
       repair.includes('hideout_watches') ? ['hideoutwatches'] : [], repair.includes('cards_back') ? ['cardsback'] : [],
       repair.includes('magazine_styles_unlock') ? ['magstyleunlock'] : [], repair.includes('magazine_styles_back') ? ['magstylesback'] : [],
-      repair.includes('kenton_back') ? ['kentonback'] : []);
-    const give = sets || (o.give && cur.includes('cards')) || repair.includes('card_items');
+      repair.includes('kenton_back') ? ['kentonback'] : [], repair.includes('cards_sold') ? ['cardssold'] : []);
+    const give = sets || (o.give && cur.includes('cards')) || repair.includes('card_items') || repair.includes('cards_sold');
     if (!cur.length && !repair.length) { delete d.collectibles; return; }
     d.collectibles = {categories: cur, card_items: sets || o.give ? 'give' : 'skip', watch_items: 'skip', ...(give ? {card_character: o.who} : {}),
                       ...(sets ? {cards: 'sets_but_one'} : {}), ...(repair.length ? {repair} : {}), ...(exp.length ? {experimental: exp} : {}),
@@ -26691,7 +26789,7 @@
     if (!(file in S.compExp)) S.compExp[file] = !!compExpKept()[file];
     const c = S.drafts[file]?.completion;
     return S.compExp[file] || !!S.stuntTick?.[file]?.size || !!(c?.sidemissions?.experimental || c?.gangs?.experimental || c?.encounters?.experimental || c?.activities2?.experimental
-      || c?.collectibles?.experimental?.some(x => ['cardsets', 'wymanshells', 'hideoutwatches', 'cardsback', 'magstyleunlock', 'magstylesback', 'kentonback'].includes(x)));
+      || c?.collectibles?.experimental?.some(x => ['cardsets', 'wymanshells', 'hideoutwatches', 'cardsback', 'magstyleunlock', 'magstylesback', 'kentonback', 'cardssold'].includes(x)));
   }
   function compExpSet(file, on) {
     S.compExp[file] = on;
@@ -27622,7 +27720,7 @@
     const rep = d.collectibles?.repair || [], hwKeys = (C.collectibles?.repairs?.hideoutWatches?.stuck || []).length;
     const hwPick = !!(d.hideoutWatches?.locations?.length || Object.values(d.hideoutWatches?.watches || {}).some(x => x?.length)) || rep.includes('hideout_watches');
     const ceOk = !!(C.collectibles?.repairs?.wymanShells?.swept || []).length || !!(C.collectibles?.repairs?.kentonBack?.swept || []).length;
-    const cePick = d.collectibles?.cards === 'sets_but_one' || rep.includes('wyman_shells') || rep.includes('cards_back') || rep.includes('kenton_back');
+    const cePick = d.collectibles?.cards === 'sets_but_one' || rep.includes('wyman_shells') || rep.includes('cards_back') || rep.includes('kenton_back') || rep.includes('cards_sold');
     const cbOk = !!(C.collectibles?.repairs?.cardsBack?.ready || []).length;
     const ms = C.collectibles?.repairs?.magazineStyles, msPick = rep.includes('magazine_styles_unlock') || rep.includes('magazine_styles_back');
     const msOk = !!(ms?.toUnlock || Object.keys(ms?.swept || {}).length);
@@ -27856,10 +27954,21 @@
     return `<div class="inputs card-opts">${give} ${who}${note}</div>`;
   }
   function cardRepair(s, c) {
-    const missing = c.items?.missing || 0, rep = draftOf(s.file).completion.collectibles?.repair || [];
-    return !missing ? '' : `<div class="field"><div class="name">Cards found but not in a pocket ${riskTag('untested')}<span class="help">${missing === 1 ? '1 card is' : `${nf.format(missing)} cards are`} marked found in this save, but the card isn’t in Lucia’s or Jason’s pocket. In the game every card you pick up goes in a pocket. Without it the card stays on the map and doesn’t count toward Don’t Touch My Deck (issue #121). This puts each missing card in the pocket picked above.</span></div>
+    const missing = c.items?.missing || 0, sold = c.items?.sold || S.comp[s.file]?.collectibles?.repairs?.cardsSold?.sold || 0;
+    const rep = draftOf(s.file).completion.collectibles?.repair || [], exp = compExpOn(s.file);
+    const miss = !missing ? '' : `<div class="field"><div class="name">Cards found but not in a pocket ${riskTag('untested')}<span class="help">${missing === 1 ? '1 card is' : `${nf.format(missing)} cards are`} marked found in this save, but the card isn’t in Lucia’s or Jason’s pocket. In the game every card you pick up goes in a pocket. Without it the card stays on the map and doesn’t count toward Don’t Touch My Deck (issue #121). This puts each missing card in the pocket picked above.</span></div>
       <div class="inputs">${rep.includes('card_items') ? '<span class="note">Will be given. Save edits to apply it.</span> <button class="btn small" data-act="coll-repair-undo" data-value="card_items">Undo</button>'
         : '<button class="btn small" data-act="coll-repair" data-value="card_items">Give the missing cards</button>'}</div></div>`;
+    // GitHub #532: sold/pawned cards (stateFlags 7) back to the reclaim shape with a pocket item (experimental)
+    const off = cp3Problem(esc('This is an experiment, and experiments are off.'), esc('Turn on Experimental at the top of this tab.')) + compExpBtn();
+    const soldField = !sold && !rep.includes('cards_sold') ? ''
+      : `<div class="field"><div class="name">Restore sold or pawned cards ${riskTag('experimental')}
+        <span class="help">Cards sold to a shop are marked returned in this save and have no pocket item, so they no longer show in the safehouse collection. This raises each sold card to the shape the game writes when a sold card is picked up again, and puts the card in the pocket picked above.</span>
+        <span class="help">${sold === 1 ? '1 card is' : `${nf.format(sold)} cards are`} sold or pawned in this save.</span>
+        <span class="help">Experimental and not tested on a PS5. Money from selling them is left as it is. Keep a copy of your save.</span></div>
+      <div class="inputs">${!exp ? off : rep.includes('cards_sold') ? '<span class="note">Will be restored. Save edits to apply it.</span> <button class="btn small" data-act="coll-repair-undo" data-value="cards_sold">Undo</button>'
+        : '<button class="btn small" data-act="coll-repair" data-value="cards_sold">Restore sold cards</button>'}</div></div>`;
+    return miss + soldField;
   }
   // 1.55.0 experiments of the collectibles (collectibles2 CARD SETS and WYMAN'S SHELLS): the card sets for the trophy,
   // and the undo of a sweep that marked Wyman's shells found (GitHub #166)
@@ -27969,6 +28078,7 @@
     return [(c.categories || []).length && {label: 'Collectibles: ' + c.categories.join(', ') + (c.cards === 'sets_but_one' ? ' (every card but one player per set, experimental)' : ''), value: '', newValue: 'found'},
       (c.categories || []).includes('cards') && c.card_items === 'give' && {label: `Collectible cards put in a pocket (${who})`, value: '', newValue: 'given'},
       rep.includes('card_items') && {label: `Cards found but not in a pocket, put in a pocket (${who})`, value: '', newValue: 'given'},
+      rep.includes('cards_sold') && {label: `Sold collectible cards restored (${who}) (experimental)`, value: '', newValue: 'in pocket'},
       rep.includes('wyman_shells') && {label: 'Wyman’s shells marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
       rep.includes('hideout_watches') && {label: 'Hideout watches marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
       rep.includes('kenton_back') && {label: 'Kenton’s treasures marked found by a bulk edit (experimental)', value: '', newValue: 'not found'},
@@ -28148,9 +28258,34 @@
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
     const t = d.time || {hour: c.hour, minute: c.minute};
     const hp = d.health ?? w.health;
-    const time = worldField('Time of day', 'tested', `Now ${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year} in the game. The date stays the same.`,
-      `<div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
-        <div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>`);
+    // GitHub #522: Day N, advance, backwards warn; optional enterprise timer shift; read-only upcoming list
+    const dayN = c.dayIndex != null ? c.dayIndex : null;
+    const nowLabel = dayN != null ? `Day ${nf.format(dayN)}, ${two(c.hour)}:${two(c.minute)}`
+      : `${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year}`;
+    const back = d.time && ((d.time.hour < c.hour) || (d.time.hour === c.hour && d.time.minute < c.minute))
+      && !(d.advanceHours > 0 || d.advanceDays > 0);
+    if (!back && d.shiftTimers) delete d.shiftTimers;
+    const adv = d.advanceHours || d.advanceDays
+      ? `<span class="note">Will advance by ${d.advanceDays ? `${nf.format(d.advanceDays)} day${d.advanceDays === 1 ? '' : 's'}` : ''}${d.advanceDays && d.advanceHours ? ' and ' : ''}${d.advanceHours ? `${nf.format(d.advanceHours)} hour${d.advanceHours === 1 ? '' : 's'}` : ''}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="time">Undo</button>`
+      : '';
+    const shiftBox = back
+      ? `<label class="row" id="w-shift-timers"><input type="checkbox" data-world="shiftTimers" ${d.shiftTimers ? 'checked' : ''}> Also shift enterprise cooldown / restock timestamps by the same amount (−1 left alone). ${riskTag('experimental')}</label>`
+      : '';
+    const time = worldField('In-game clock', 'tested', `Now ${nowLabel} on the game’s clock (LastTimeOfDay). Advancing rolls into the next day or days. Setting an earlier time of day moves the clock backwards and can leave cooldowns stuck ahead of you; optionally shift the named enterprise timestamps with it.`,
+      `<div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
+        <div class="cell narrow ${d.time && !d.advanceHours && !d.advanceDays ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>
+        ${back ? `<p class="note warn" id="w-time-back">This time is earlier than now. Moving the clock backwards can leave cooldowns and restocks stuck in the future. Prefer Advance below when you only want time to pass, or tick the shift option to move the named enterprise timestamps with the clock.</p>${shiftBox}` : ''}
+        <div class="world-acts">${adv || ''}<button class="btn small" data-act="world-fill" data-what="advance" data-hours="1">+1 hour</button>
+          <button class="btn small" data-act="world-fill" data-what="advance" data-hours="6">+6 hours</button>
+          <button class="btn small" data-act="world-fill" data-what="advance" data-days="1">+1 day</button></div>`);
+    const Tm = w.timers, upcoming = Tm?.upcoming || [];
+    const timersList = upcoming.length
+      ? `<ul class="note" id="w-timers-list">${upcoming.map(x =>
+          `<li><span class="fig" data-no-i18n>${esc(x.enterprise)}</span> ${esc(x.field)} — in ${esc(String(x.inHours))} hour${x.inHours === 1 ? '' : 's'}</li>`).join('')}</ul>`
+      : `<p class="note" id="w-timers-list">${Tm?.problem ? esc('Scheduled timers can’t be read in this save yet.') : 'No enterprise timestamps later than the clock.'}</p>`;
+    const timers = worldField('Scheduled enterprise timers', 'experimental',
+      Tm?.note || 'Enterprise timestamps later than LastTimeOfDay. ScriptCachedTimer is not listed.',
+      timersList, upcoming.length ? `${nf.format(upcoming.length)} upcoming` : 'None upcoming');
     const health = worldField('Health', 'tested', `Now ${nf2.format(w.health)}. Up to ${nf.format(w.healthMax)}; above 100 is overpowered health.`,
       `<div class="cell pp3-slide ${d.health != null ? 'changed' : ''}"><label for="w-hp">Health</label><span class="with-unit"><input id="w-hp" type="number" min="1" max="${w.healthMax}" step="any" value="${hp}" data-world="health" data-was="${esc(nf2.format(w.health))}">
           <button class="btn small" data-act="world-fill" data-what="health">Max</button></span>
@@ -28164,6 +28299,7 @@
       <section class="group pp3-group" aria-labelledby="pp3-hp-h"><div class="section-head"><h3 id="pp3-hp-h">Health and armour</h3></div><div class="pp3-cards">${health}${armour}</div></section>
       ${relationshipGroup(w.player, d)}
       ${mapGroup(s, time)}
+      <section class="group pp3-group" aria-labelledby="pp3-timers-h"><div class="section-head"><h3 id="pp3-timers-h">Scheduled timers</h3></div><div class="pp3-cards">${timers}</div></section>
       ${radioPhoneGroup(s)}</div>`;
   }
 
@@ -28255,7 +28391,35 @@
       leave = worldField('Reveal the map, but leave one region', 'fogLeave', lhelp, lctl, 'For the trophy The Goodtime State: the map is revealed except one region you pick, and the game uncovers that one when you go there.');
     }
     const line = !F || F.problem ? '' : F.known >= F.mapTotal ? 'Clears the fog of war, so the whole map shows.' : 'Clears the fog of war from the regions Save Garage knows.';
-    return `<section class="group pp3-group" aria-labelledby="pp3-map-h"><div class="section-head"><h3 id="pp3-map-h">Time of day and the map</h3></div><div class="pp3-cards">${time}${worldField('Reveal the map', 'tested', help, ctl, line)}${leave}</div></section>`;
+    const weather = weatherField(s);
+    return `<section class="group pp3-group" aria-labelledby="pp3-map-h"><div class="section-head"><h3 id="pp3-map-h">Time of day and the map</h3></div><div class="pp3-cards">${time}${weather}${worldField('Reveal the map', 'tested', help, ctl, line)}${leave}</div></section>`;
+  }
+
+  // cinematic weather on load (weather.py): LastWeatherPrev/Next/Interp, optional WeatherTypeSeason
+  function weatherField(s) {
+    const W = S.world[s.file]?.weather, d = draftOf(s.file).world;
+    if (!W || W.problem) {
+      return worldField('Cinematic weather', 'experimental',
+        W ? (ERR['save_' + W.problem] || ERR.save_layout_changed) : 'This part of the save can’t be read yet.', '');
+    }
+    const pick = d.weather || {};
+    const typeOpts = (W.types || []).map(t =>
+      `<option value="${esc(t.id)}" ${(pick.type || W.next?.id) === t.id ? 'selected' : ''}>${esc(t.name)}${t.grade === 'confirmed' ? '' : ' (unconfirmed)'}</option>`).join('');
+    const seasonOpts = W.hasSeason
+      ? `<option value="">${esc('Keep season')}</option>` + (W.seasons || []).map(x =>
+          `<option value="${esc(x.id)}" ${pick.season === x.id ? 'selected' : ''}>${esc(x.id.charAt(0).toUpperCase() + x.id.slice(1))} (script)</option>`).join('')
+      : '';
+    const now = `Now: ${W.prev?.name || W.prev?.id || '?'} to ${W.next?.name || W.next?.id || '?'} (interp ${String(W.interp ?? 0)})`
+      + (W.season ? `. Season: ${W.season.id || W.season.hash}.` : W.hasSeason ? '.' : ' No WeatherTypeSeason field in this save.')
+      + (W.hasCycle ? ' WeatherTypeCycle is present but not editable.' : '');
+    const ctl = pick.type != null || pick.season
+      ? pp3Waiting(esc(`Will load into ${pick.type != null ? ((W.types || []).find(t => t.id === pick.type)?.name || pick.type) : 'current weather'}${pick.season ? `, season ${pick.season}` : ''}.`),
+          'data-act="world-undo" data-what="weather"')
+      : `<div class="row"><label for="w-weather-type">Weather type</label>
+          <select id="w-weather-type">${typeOpts}</select>
+          ${seasonOpts ? `<label for="w-weather-season">Season</label><select id="w-weather-season">${seasonOpts}</select>` : ''}
+          <button class="btn small" data-act="world-fill" data-what="weather">Stage weather</button></div>`;
+    return worldField('Cinematic weather', 'experimental', `${W.note || ''} ${now}`, ctl, '');
   }
 
   // ---- radio tracks (radio.py) and phone contacts (phonecontacts.py), 1.55.0, both experimental. GET /api/world carries
@@ -29000,10 +29164,15 @@
       t[what] = v;
       const ok = el.value !== '' && Number.isInteger(v) && v >= 0 && v <= (what === 'hour' ? 23 : 59);
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
-      if (!ok) { delete d.time; }
-      else if (t.hour === c.hour && t.minute === c.minute) delete d.time;
+      delete d.advanceHours; delete d.advanceDays;   // a hand-set time replaces an advance (#522)
+      if (!ok) { delete d.time; delete d.shiftTimers; }
+      else if (t.hour === c.hour && t.minute === c.minute) { delete d.time; delete d.shiftTimers; }
       else d.time = t;
       for (const x of $$('#w-hour, #w-min')) x.closest('.cell')?.classList.toggle('changed', !!d.time);   // the time picked shows as a change
+      S.mainKey = ''; renderMain(); renderPending(); renderCounts(); return;
+    } else if (what === 'shiftTimers') {
+      if (el.checked && d.time) d.shiftTimers = true; else delete d.shiftTimers;
+      S.mainKey = ''; renderMain(); renderPending(); renderCounts(); return;
     } else if (what === 'health') {
       const ok = el.value !== '' && v >= 1 && v <= w.healthMax;
       el.setAttribute('aria-invalid', ok ? 'false' : 'true');
@@ -29643,7 +29812,7 @@
     const n = {money: Object.keys(d.money).length, ammo: Object.keys(d.ammo).length + gunCount(d.guns) + consCount(d.missingAmmo), consumables: ccCount(d.consumables), stats: 0, all: 0};
     const feat = new Set((S.detail[S.slot]?.featured || []).flatMap(f => f.entries.map(e => `${e.group}:${e.row}`)));
     const stunt = S.stuntKeys[S.slot] || new Set();
-    n.completion = compCount(d.completion, S.slot); n.world = worldCount(d.world) - (d.world?.teleport ? 1 : 0); n.teleport = d.world?.teleport ? 1 : 0; n.data = Object.keys(d.raw || {}).length; n.wardrobe = wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor) + (d.fixVariants ? 1 : 0) + fiCount(d.fixInventory); n.garage = gaCount(d.garage);
+    n.completion = compCount(d.completion, S.slot); n.world = worldCount(d.world) - (d.world?.teleport ? 1 : 0); n.teleport = d.world?.teleport ? 1 : 0; n.data = Object.keys(d.raw || {}).length; n.wardrobe = wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + scCount(d.slotsCleanup) + ggCount(d.gunGear) + ofCount(d.outfits) + eqCount(d.equip) + wpCount(d.wheel) + oeCount(d.outfitEditor) + (d.fixVariants ? 1 : 0) + fiCount(d.fixInventory); n.garage = gaCount(d.garage);
     n.wardrobe += shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + mcCount(d.mmChar) + clCount(d.charLooks) + ndCount(d.npcDress) + nwCount(d.npcWear) + lpCount(d.lookPiercings);   // a story hairstyle (storyhair.py), a tattoo (tattoos.py), the Barber (barber.py), Character looks (charlooks.py), Character glitches (mmchar.py, expcodes' fork), merged NPC render-cache pieces (npcwear.py)
     n.npcswap = nsCount(d);                    // NPC swap (1.59.0): the same Character looks and model swap picks, counted where they are made too
     n.body = bsCount(d);                       // Body sliders (1.62.0): the sliders staged, Lucia's and Jason's
@@ -30441,7 +30610,8 @@
   const BAD_PART = {garage: 'Garage', guns: 'Weapons', items: 'Wardrobe and gear', removeItems: 'Wardrobe and gear', removeClothing: 'Wardrobe and gear', gunGear: 'Weapon parts',
     fixInventory: 'Wardrobe and gear', storyHair: 'Wardrobe and gear', tattoos: 'Wardrobe and gear', barber: 'Barber', charLooks: 'Character looks', lookPiercings: 'Character looks', npcDress: 'Outfit editor', npcWear: 'Wardrobe and gear', mmChar: 'Wardrobe and gear', fixVariants: 'Weapon variants', giveTools: 'Give tools early', consumables: 'Consumables',
     missingAmmo: 'Ammo', ammo: 'Ammo', money: 'Money', stats: 'Stats', raw: 'Save data', outfits: 'Saved outfits',
-    outfitEditor: 'Outfit editor', equip: 'Equip item by hash', 'completion.missedEvents': 'Missed events',
+    outfitEditor: 'Outfit editor', equip: 'Equip item by hash', wheel: 'Equipment wheel props', 'completion.missedEvents': 'Missed events',
+    'world.weather': 'Cinematic weather',
     'completion.storyFixes': 'Story fixes', 'completion.hideoutWatches': 'Hideout watch repair', 'completion.heistPrep': 'Heist prep', 'completion.shopIntros': 'Mod shop intros', 'completion.rangeRewards': 'Shooting range rewards', 'completion.storyBlock': 'Stuck story missions', 'completion.encounters': 'Street encounters', 'world.radio': 'Radio tracks', 'world.contacts': 'Phone contacts', 'world.news': 'News articles', 'completion.cheats': 'Cheats', 'completion.sidemissions': 'Record optional tasks', 'world.teleport': 'Teleport', 'world.fog': 'Map',
     'world.levels': 'Strength, cardio and focus', 'world.growth': 'Health, stamina, melee and focus bars'};
   function badRequestMessage(part, field) {
@@ -30612,6 +30782,7 @@
     ['Aircraft standouts', [W_EDIT, W_GA, 'Edition & Special'], 'standout aircraft plane helicopter shamal maverick mallard scooterbrothers', {tab: 'garage', ga: 'special', find: 'Aircraft standouts'}],
     ['Mission versions', [W_EDIT, W_GA, 'Edition & Special'], 'mission version rally sugoi bison reclaimer tow boomazoom', {tab: 'garage', ga: 'special', find: 'Mission versions'}],
     ['Special vehicles', [W_EDIT, W_GA, 'Edition & Special'], 'planes helicopters tank aircraft pulsebike rocket bike', {tab: 'garage', ga: 'special', find: 'Special vehicles'}],
+    ['Armed ’92 Patriot', [W_EDIT, W_GA, 'Edition & Special'], 'armed patriot mammoth turret roof gun call scooterbrothers experimental', {tab: 'garage', ga: 'special', find: 'Armed ’92 Patriot (call)'}],
     ['Garages and properties', [W_EDIT, W_GA], 'property safehouse garage own buy', {tab: 'garage', ga: 'props'}],
     ['Experimental', [W_EDIT, W_GA], 'experimental switch untested story safehouses impound lots garages never on sale cars without a record mods liveries', {tab: 'garage', find: 'Experimental'}],
     ['Stats', [W_EDIT], 'statistics progress records', {tab: 'stats'}],
@@ -32329,7 +32500,10 @@
     if (!n && !s.modified) { hideBar(true); return; }
     const w = d.world || {}, now = S.world[s.file], P = now?.player, F = now?.fog;
     const who = k => P?.characters?.find(x => x.key === k);
-    const worldList = [w.time && {label: 'Time of day', value: now?.clock ? `${two(now.clock.hour)}:${two(now.clock.minute)}` : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
+    const worldList = [(w.advanceHours || w.advanceDays) && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '',
+        newValue: `+${[w.advanceDays ? `${w.advanceDays}d` : '', w.advanceHours ? `${w.advanceHours}h` : ''].filter(Boolean).join(' ')}`},
+      w.time && {label: 'In-game clock', value: now?.clock ? (now.clock.dayIndex != null ? `Day ${now.clock.dayIndex}, ${two(now.clock.hour)}:${two(now.clock.minute)}` : `${two(now.clock.hour)}:${two(now.clock.minute)}`) : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
+      w.shiftTimers && {label: 'Enterprise timers', value: 'as saved', newValue: 'shift with clock (experimental)'},
       w.health != null && {label: 'Health', value: now ? now.health : '', newValue: w.health},
       w.armour && {label: 'Armour', value: now ? now.armour : '', newValue: 'full'},
       w.radio?.vault && {label: 'Radio station: The Vault Radio', value: 'locked', newValue: 'unlocked'},
@@ -33367,6 +33541,7 @@
     if (a === 'sc-bank' || a === 'slots-go') { onSlots(a, b); return; }
     if (a.startsWith('gg-')) { onGunGear(a, b); return; }
     if (a.startsWith('eq-')) { onEquip(a, b); return; }
+    if (a.startsWith('wp-')) { onWheelProps(a, b); return; }
     if (a.startsWith('ic-')) { onItemCode(a, b); return; }   // Add by item code (1.57.0)
     if (a.startsWith('oe-')) { onOutfitEditor(a, b); return; }
     if (a.startsWith('osh-')) { onShare(a, b); return; }
@@ -33639,6 +33814,13 @@
         }
         if (!gaAdd(s.file, b.dataset.id, b.dataset.police === '1', b.dataset.variant || '', b.dataset.pspec === '1')) toast('No free spot. Give a garage under Garages and properties first.'); gaRender(); return;
       }
+      if (a === 'ga-add-armed-patriot') {   // GitHub #325: one-click armed '92 Patriot call (experimental)
+        const r = gaAddArmedPatriot(s.file);
+        if (r === 'exp') toast('Turn on Experimental at the top of the Garage tab first.');
+        else if (r === false) toast('No free spot. Give a garage under Garages and properties first.');
+        else if (r !== true) toast('This save can’t take that armed Patriot.');
+        gaRender(); return;
+      }
       if (a === 'ga-fuel-fill') {               // CONDITION: the "Fill up" affordance sets the fuel level to 100%
         if (!gaExpOn(s.file)) return;
         const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
@@ -33901,12 +34083,34 @@
         if (Object.keys(r).length) d.radio = r; else delete d.radio;
       }
       else if (what === 'news') { if (a === 'world-fill') d.news = {read: 'all'}; else delete d.news; }   // newsapp.py
+      else if (what === 'weather') {   // weather.py: cinematic weather on load
+        if (a === 'world-undo') delete d.weather;
+        else {
+          const type = $('#w-weather-type')?.value, season = $('#w-weather-season')?.value;
+          const wth = {experimental: true};
+          if (type != null && type !== '') wth.type = type;
+          if (season) wth.season = season;
+          if (wth.type != null || wth.season) d.weather = wth; else delete d.weather;
+        }
+      }
       else if (what === 'fogLeave') { const r = $('#w-fog-leave')?.value; if (r) d.fog = {leave: r}; }   // fog.py's leave-one choice
       else if (what === 'teleport') { delete d.teleport; const st = tpx(s.file); st.m = st.res = st.problem = st.mode = st.raw = null; }
       else if (what === 'relationshipForce') {
         const R = w.player?.relationship, lvl = w.player?.relationshipForceLevel ?? 4;
         const maxed = R && !R.disabled && R.value != null && R.cap != null && R.level != null && R.value >= R.cap && R.level >= lvl;
         if (a === 'world-fill' && !maxed) d.relationshipForce = true; else delete d.relationshipForce;
+      }
+      else if (what === 'time') {   // GitHub #522: undo an advance or a hand-set time
+        delete d.time; delete d.advanceHours; delete d.advanceDays; delete d.shiftTimers;
+      } else if (what === 'advance') {   // forward-only clock move that rolls the date
+        delete d.time; delete d.shiftTimers;
+        const hours = parseInt(b.dataset.hours || '0', 10) || 0, days = parseInt(b.dataset.days || '0', 10) || 0;
+        if (a === 'world-fill' && (hours > 0 || days > 0)) {
+          d.advanceHours = (d.advanceHours || 0) + hours;
+          d.advanceDays = (d.advanceDays || 0) + days;
+          if (!d.advanceHours) delete d.advanceHours;
+          if (!d.advanceDays) delete d.advanceDays;
+        } else { delete d.advanceHours; delete d.advanceDays; }
       }
       else if (what === 'health') d.health = w.healthMax;
       else if (a === 'world-fill') d.armour = 'full';
@@ -34097,7 +34301,7 @@
     if (running()) { saveRefused('busy', STAGE[S.state.job.stage] || S.state.job.stage || ''); return false; }
     S.saveAsk = null;
     const d = draftList(draftOf(s.file));
-    const none = !d.money.length && !d.ammo.length && !d.stats.length && !Object.keys(d.world).length && !d.raw.length && !compCount(d.completion, s.file) && !gunCount(d.guns) && !d.items?.add?.length && !d.removeItems?.remove?.length && !d.removeClothing && !d.gunGear && !d.fixVariants && !d.giveTools && !d.fixInventory && !d.garage && !d.consumables && !d.missingAmmo && !d.outfits && !d.equip && !d.outfitEditor && !d.storyHair && !ttCount(d.tattoos) && !bbCount(d.barber) && !d.mmChar
+    const none = !d.money.length && !d.ammo.length && !d.stats.length && !Object.keys(d.world).length && !d.raw.length && !compCount(d.completion, s.file) && !gunCount(d.guns) && !d.items?.add?.length && !d.removeItems?.remove?.length && !d.removeClothing && !d.gunGear && !d.fixVariants && !d.giveTools && !d.fixInventory && !d.garage && !d.consumables && !d.missingAmmo && !d.outfits && !d.equip && !d.wheel && !d.outfitEditor && !d.storyHair && !ttCount(d.tattoos) && !bbCount(d.barber) && !d.mmChar
       && !d.charLooks && !d.lookPiercings && !d.npcDress && !d.npcWear && !d.nails && !eyeCount(d.eyeColour) && !d.fursuit && !d.slotsCleanup;   // 1.58.0: a Character look, nails or a bank cleanup alone is an edit too (Discord
     // 1580835771663908890, Xbox, 1.57.0: a look picked on an untouched save was refused as no_change, on any console)
     if (none && !s.modified) { saveRefused('no_change'); return false; }          // was a silent return
@@ -34413,6 +34617,7 @@
     if (el.id === 'ga-standout-spot') { S.ga.standoutSpot = el.value; return; }
     if (el.dataset.worldProfile !== undefined) { onProfilePick(el); return; }   // World: the criminal profile pick
     if (el.dataset.worldProfileLevel !== undefined) { onProfileLevel(el); return; }   // World: the breaking-point level pick
+    if (el.dataset.world === 'shiftTimers') { onWorld(el); return; }   // #522: optional enterprise timer shift with backwards clock
     if (el.dataset.tpLevel !== undefined) {         // Teleport: street level, lowest level or upper floor, for the marker as it is and the next one
       const st = tpx(S.slot);
       st.level = el.value;
