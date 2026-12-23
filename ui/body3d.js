@@ -97,3 +97,118 @@ export function bodyPose(regions) {
 }
 
 export default bodyPose;
+
+// ---- the game's own body-shape poses (experimental). Ported from romeroej2's upstream PR #464
+// (https://github.com/NotHGM/save-garage/pull/464, ui/body-preview.js: controlName, poseDelta, blendPose), with thanks.
+// The Wardrobe manifest lists, per character, the game's body-shape pose files (character.poses: neutral and one
+// gc<control>+1 / -1 file per rig control). Each file holds absolute local bone transforms {t, r, s}. The change a
+// control makes is the target against neutral (poseDelta); each slider's change is scaled by its amount and laid on top
+// of the model's own rest pose (blendPose), then handed to viewer3d.js setPose, which the idle animation turns on top of.
+// Only the Weight controls have -1 files; for a negative amount of a control with only +1, the +1 change is mirrored
+// (negated move, inverted turn, reciprocal scale), which is an estimate and is reported back as such.
+// Pure maths on plain arrays, no three.js, so the tests can import it in Node.
+
+export function controlName(label) {
+  const [group, part] = String(label).split(': ');
+  if (group === 'Muscle' || group === 'Weight') {
+    return 'gc' + group.toLowerCase() + (part === 'obliques' ? 'muffin' : part.replaceAll(' ', ''));
+  }
+  return ({
+    'Chest: height': 'gcchestheight', 'Chest: lift': 'gcbreastheight',
+    'Chest: volume': 'gcbreasts', 'Butt: shape': 'gcbutt',
+    'Hip: height': 'gchipheight', 'Thigh: upper width': 'gchipwidth',
+    'Breasts: plastic': 'gcplasticbreasts', 'Breasts: spacing': 'gcbreastspacing',
+    'Belly: roundness': 'gcbellyround'
+  })[label];
+}
+
+const qNorm = q => { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; };
+const qInv = q => { const n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] || 1; return [-q[0] / n, -q[1] / n, -q[2] / n, q[3] / n]; };
+const qMul = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+function qSlerp(a, b, t) {                       // THREE.Quaternion.slerp, shortest path
+  let [x, y, z, w] = b;
+  let cos = a[0] * x + a[1] * y + a[2] * z + a[3] * w;
+  if (cos < 0) { cos = -cos; x = -x; y = -y; z = -z; w = -w; }
+  if (cos > 0.9995) return qNorm([a[0] + t * (x - a[0]), a[1] + t * (y - a[1]), a[2] + t * (z - a[2]), a[3] + t * (w - a[3])]);
+  const th = Math.acos(cos), s = Math.sin(th), s1 = Math.sin((1 - t) * th) / s, s2 = Math.sin(t * th) / s;
+  return [a[0] * s1 + x * s2, a[1] * s1 + y * s2, a[2] * s1 + z * s2, a[3] * s1 + w * s2];
+}
+const arr = v => (Array.isArray(v) ? v : v && typeof v.toArray === 'function' ? v.toArray() : null);
+// rest: viewer3d's base.rest, a Map name -> [position, quaternion, scale] (three.js objects), or plain arrays
+function restOf(rest, key) {
+  const v = rest instanceof Map ? rest.get(key) : rest?.[key];
+  if (!v) return null;
+  const t = arr(v[0]), r = arr(v[1]), s = arr(v[2]);
+  return t && r && s ? {t, r: qNorm(r), s} : null;
+}
+const has = rest => key => !!(rest instanceof Map ? rest.get(key) : rest?.[key]);
+
+// the change one pose file makes against neutral, per bone: {t: move, r: turn, s: scale ratio}. A bone or field a file
+// leaves out is the model's own rest value, as in #464.
+export function poseDelta(rest, neutral, target) {
+  const changes = {};
+  for (const key of new Set([...Object.keys(neutral || {}), ...Object.keys(target || {})])) {
+    const home = restOf(rest, key);
+    if (!home) continue;
+    const read = (pose, f) => {
+      const v = pose?.[key]?.[f];
+      if (v == null) return home[f].slice();
+      if (!Array.isArray(v) || v.length !== (f === 'r' ? 4 : 3) || !v.every(Number.isFinite)) return null;
+      return f === 'r' ? qNorm(v) : v.slice();
+    };
+    const t0 = read(neutral, 't'), t1 = read(target, 't');
+    const r0 = read(neutral, 'r'), r1 = read(target, 'r');
+    const s0 = read(neutral, 's'), s1 = read(target, 's');
+    if (!t0 || !t1 || !r0 || !r1 || !s0 || !s1) continue;
+    const t = t1.map((x, i) => x - t0[i]);
+    const r = qMul(r1, qInv(r0));
+    const s = s1.map((x, i) => (s0[i] ? x / s0[i] : 1));
+    if (!s.every(x => Number.isFinite(x) && x > 0)) continue;
+    if (t.every(x => Math.abs(x) < 1e-6) && Math.abs(r[3]) > 1 - 1e-12 && s.every(x => Math.abs(x - 1) < 1e-6)) continue;
+    changes[key] = {t, r, s};
+  }
+  return changes;
+}
+
+// deltas: Map or object '<control>+1' / '<control>-1' -> poseDelta result.
+// Returns {bones: {name: {t, r, s}}} for setPose, the slider labels drawn from the game data (game), those drawn from a
+// mirrored +1 file (estimated), and those with no usable game data (fallback: {label: amount}) for bodyPose.
+export function blendPose(rest, deltas, amounts) {
+  const get = k => (deltas instanceof Map ? deltas.get(k) : deltas?.[k]);
+  const mixed = new Map(), fallback = {}, game = [], estimated = [];
+  for (const label of Object.keys(amounts || {}).sort()) {
+    const value = amounts[label], control = controlName(label);
+    if (!control || !Number.isFinite(value) || !value) continue;
+    const minus = value < 0 && !!get(control + '-1');
+    const delta = get(control + (minus ? '-1' : '+1'));
+    if (!delta || !Object.keys(delta).length) { fallback[label] = value; continue; }
+    const w = minus ? -value : value;
+    if (!minus && value < 0) estimated.push(label); else game.push(label);
+    for (const [key, change] of Object.entries(delta)) {
+      if (!mixed.has(key)) { const h = restOf(rest, key); if (!h) continue; mixed.set(key, h); }
+      const b = mixed.get(key), a = Math.abs(w);
+      b.t = b.t.map((x, i) => x + change.t[i] * w);
+      const q = qSlerp([0, 0, 0, 1], change.r, a);
+      b.r = qNorm(qMul(w < 0 ? qInv(q) : q, b.r));
+      const sc = change.s.map(x => 1 + (x - 1) * a);
+      b.s = b.s.map((x, i) => (w < 0 ? x / sc[i] : x * sc[i]));
+    }
+  }
+  const bones = {};
+  for (const [key, b] of mixed) bones[key] = {t: b.t, r: b.r, s: b.s};
+  return {bones, game, estimated, fallback};
+}
+
+// every pose file the preview wants for one character: neutral and the gc controls' +1 / -1 files, from the manifest's
+// character.poses ({name: url}). Returns {name: url}.
+export function poseFiles(poses) {
+  const out = {};
+  for (const [k, url] of Object.entries(poses || {})) {
+    if ((k === 'neutral' || /^gc[a-z]+[+-]1$/.test(k)) && typeof url === 'string') out[k] = url;
+  }
+  return out.neutral ? out : {};
+}
