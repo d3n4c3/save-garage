@@ -6429,6 +6429,27 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .ps-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ps-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 
+/* Wave 2 fan-favorite features: Ink Theme Packs, Style Shuffle, Matching Mission Fits, Flame Garage Packs, One-Click Archetypes */
+.w2-panel { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.12)); background: var(--panel-2, rgba(255,255,255,.03)); }
+.w2-panel > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.w2-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.w2-fine { font-size: 12px; opacity: .8; }
+.w2-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.w2-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); }
+.w2-card-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.w2-roll { display: grid; gap: 4px; margin: 6px 0; }
+.w2-roll > div { display: flex; gap: 8px; }
+.w2-roll dt { font-weight: 600; min-width: 90px; }
+.w2-roll dd { margin: 0; }
+.w2-acts, .w2-row, .w2-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.w2-row { margin: 6px 0; }
+.w2-acts { margin-top: 8px; }
+.w2-fit-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.w2-fit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.08)); }
+.w2-fit-name { font-weight: 600; flex: 1 1 160px; }
+.w2-prev { margin: 4px 0 0; padding-left: 18px; font-size: 12px; opacity: .9; }
+.w2-archs { margin-top: 14px; }
+
 /* webedit-168: the hosted browser editor (SAVEGARAGE_WEBEDIT). Its own upload, download bar and guides, sized for touch
    and comfortable on a phone. The rest of the editor is already responsive. */
 .webedit-bar .row { flex-wrap: wrap; gap: .5rem; }
