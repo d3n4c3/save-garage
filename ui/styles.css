@@ -6404,6 +6404,31 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .wd3-who .wd-who-card.is-on { border-color: color-mix(in srgb, var(--sg-coral) 65%, var(--sg-line-2)); box-shadow: none; background: var(--sg-surface-2); }
 /* ==== end 1.67.0 wardrobe declutter ==== */
 
+/* Fan-favorite features: Community Lookbook, Fleet Packs, Build Files, Stance Lab, Demon Claws */
+.bs-lookbook { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.1)); }
+.bs-lb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.bs-lb-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.bs-lb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bs-lb-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); background: var(--panel-2, rgba(255,255,255,.03)); }
+.bs-lb-item.is-match { border-color: var(--accent, #6ea8fe); }
+.bs-lb-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bs-lb-title { font-weight: 600; }
+.bs-lb-tag { font-size: 12px; opacity: .75; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.15)); }
+.bs-lb-credit { font-size: 12px; opacity: .85; text-decoration: underline; }
+.ga-fleet-list { display: grid; gap: 8px; width: 100%; }
+.ga-fleet-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); background: var(--panel-2, rgba(255,255,255,.03)); }
+.ga-fleet-info { display: flex; flex-direction: column; gap: 2px; }
+.vbf-target { align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.st-stance-lab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); background: var(--panel-2, rgba(255,255,255,.03)); }
+.st-stance-k { font-size: 12px; font-weight: 600; opacity: .85; }
+.nl-demon-card { margin: 10px 0 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.14)); background: var(--panel-2, rgba(255,255,255,.03)); }
+.nl-demon-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+
+/* Plate Studio */
+.ps-studio { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, rgba(255,255,255,.1)); background: var(--panel-2, rgba(255,255,255,.03)); display: grid; gap: 6px; }
+.ps-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ps-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+
 /* webedit-168: the hosted browser editor (SAVEGARAGE_WEBEDIT). Its own upload, download bar and guides, sized for touch
    and comfortable on a phone. The rest of the editor is already responsive. */
 .webedit-bar .row { flex-wrap: wrap; gap: .5rem; }

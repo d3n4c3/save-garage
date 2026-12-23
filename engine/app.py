@@ -9257,7 +9257,8 @@ class _Parts:
 # pick).
 SCAN_QUIET_POSTS = frozenset(('/api/preview', '/api/discover', '/api/network', '/api/drafts', '/api/slot-note',
                               '/api/garage/buildpreset-preview', '/api/worker/test', '/api/update/check',
-                              '/api/outfit-editor/check', '/api/local-open-folder'))
+                              '/api/outfit-editor/check', '/api/local-open-folder',
+                              '/api/garage/buildfile/export', '/api/garage/buildfile/import'))
 
 
 def public_state(polling=False):
@@ -11381,7 +11382,8 @@ class H(BaseHTTPRequestHandler):
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
                                 '/api/garage/import', '/api/garage/remove-preview', '/api/garage/recover-preview', '/api/garage/buildpresets',
-                                '/api/garage/buildpreset-preview') and not xbox_multi:
+                                '/api/garage/buildpreset-preview',
+                                '/api/garage/buildfile/export', '/api/garage/buildfile/import') and not xbox_multi:
                     raise Fail('selection_changed')
                 if (xbox_multi or path in ('/api/patch', '/api/restore')) and body.get('selectionId') != STATE['selectionId']:
                     raise Fail('selection_changed')
@@ -11643,6 +11645,20 @@ class H(BaseHTTPRequestHandler):
                                                      for c in cars], 'experimental': True, 'tested': vehicleshare.TESTED})
                 except _fl.FeatureError as e:
                     return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
+            if path in ('/api/garage/buildfile/export', '/api/garage/buildfile/import'):   # Whole-Car Build Files (#519)
+                import carbuild
+                import featurelib as _fl
+                slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
+                if not slot:
+                    raise Fail('bad_slot')
+                b = slot_bytes(slot)
+                try:
+                    if path == '/api/garage/buildfile/export':
+                        return self._send(200, carbuild.export_build(b, body.get('key')))
+                    build_obj = body.get('build') if 'build' in body else body.get('text')
+                    return self._send(200, carbuild.preview_build(b, build_obj, body.get('target')))
+                except _fl.FeatureError as e:
+                    return self._send(200, {'ok': False, 'refused': str(e), 'detail': getattr(e, 'detail', None)})
             if path == '/api/charlooks/check':          # 1.61.0 (lookback): can the kept own look go back? Nothing written
                 import charlooks
                 import featurelib as _fl
