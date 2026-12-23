@@ -33820,6 +33820,7 @@
         else if (r === false) toast('No free spot. Give a garage under Garages and properties first.');
         else if (r !== true) toast('This save can’t take that armed Patriot.');
         gaRender(); return;
+      }
       if (a === 'ga-fuel-fill') {               // CONDITION: the "Fill up" affordance sets the fuel level to 100%
         if (!gaExpOn(s.file)) return;
         const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
